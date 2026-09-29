@@ -108,9 +108,23 @@ export function getCurrentUrl(): uri.URI {
  */
 let inFrame = false;
 let inFrameNavigationHandler: (iri: Rdf.Iri, props?: {}, repository?: string) => boolean;
+const frameNavigationListeners = new Set<(enabled: boolean) => void>();
+
+/** Observe the mounted frame workspace, independently of authentication or URL. */
+export function isFrameNavigationEnabled(): boolean {
+  return inFrame;
+}
+
+export function listenToFrameNavigation(callback: (enabled: boolean) => void): () => void {
+  frameNavigationListeners.add(callback);
+  callback(inFrame);
+  return () => { frameNavigationListeners.delete(callback); };
+}
+
 export function setFrameNavigation(enable: boolean, handler?: typeof inFrameNavigationHandler) {
   inFrame = enable;
   inFrameNavigationHandler = handler;
+  frameNavigationListeners.forEach((callback) => callback(enable));
 }
 
 /**

@@ -306,7 +306,7 @@ export class MainAppComponent extends Component<
 
   public render() {
     return D.div(
-      {},
+      { className: this.usesProjectLayout() ? 'rs-project-layout' : undefined },
       this.getHeader(),
       D.div({className:'page-container'},
         D.div(
@@ -314,7 +314,8 @@ export class MainAppComponent extends Component<
           this.state.sidebarHTML.isNothing ? null : this.state.sidebarHTML.get(),
         ),
         D.div(
-          {className:'page-holder-container'},
+          {className:'page-holder-container', id: this.usesProjectLayout() ? 'rs-project-main' : undefined,
+            tabIndex: this.usesProjectLayout() ? -1 : undefined},
           renderNotificationSystem(),
           renderOverlaySystem(),
           // we need to assign key to route component here because the component is created
@@ -333,6 +334,11 @@ export class MainAppComponent extends Component<
       return [null];
     } else {
       const header = this.state.headerHTML.get() as ReactElement<any>;
+      // Project headers occupy their own layout row. Cloning would duplicate
+      // menus, authentication requests and resize observers.
+      if (this.usesProjectLayout()) {
+        return [cloneElement(header, { key: 'project-header' })];
+      }
       // to make sure that page layout can adapt to header of any height we duplicate the header's
       // dom element and re-insert it as a hidden element with relative position.
       const hiddenHeader = cloneElement(header, {
@@ -341,6 +347,12 @@ export class MainAppComponent extends Component<
       });
       return [header, hiddenHeader];
     }
+  }
+
+  private usesProjectLayout(): boolean {
+    if (this.state.headerHTML.isNothing) { return false; }
+    const header = this.state.headerHTML.get() as ReactElement<any>;
+    return !!header?.props?.className?.split(/\s+/).includes('rs-project-shell-header');
   }
 }
 

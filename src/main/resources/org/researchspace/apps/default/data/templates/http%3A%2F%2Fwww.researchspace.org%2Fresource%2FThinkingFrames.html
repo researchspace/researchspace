@@ -26,7 +26,7 @@
 
 <div class='page_100vh thinking-frames-page'>
   <rs-dashboard
-    home-page-iri="http://www.researchspace.org/resource/Start"
+    home-page-iri="[[#if homePageIri]][[homePageIri]][[else]]http://www.researchspace.org/resource/Start[[/if]]"
 
     [[#if (urlParam "view")]]
       initial-view='{"view": "[[urlParam "view"]]", 
@@ -440,7 +440,11 @@
     <template id='finder'>[[> rsp:Finder]]</template>
 
     <template id='homepage'>
-      [[> rsp:Start]] 
+      [[#if homePageIri]]
+        <mp-page-loader iri="[[homePageIri]]"></mp-page-loader>
+      [[else]]
+        [[> rsp:Start]]
+      [[/if]]
     </template>
 
     <template id='resourceSearch'>

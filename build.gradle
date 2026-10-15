@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import org.apache.tools.ant.taskdefs.condition.Os
+
 plugins {
     // Apply the war plugin to add support for Java webpapp build
     id 'war'
@@ -39,6 +41,35 @@ plugins {
 
 
 version = findProperty('buildVersion') ?: '4.0-SNAPSHOT'
+
+// Load local secrets from gradle-local.properties file
+def localPropertiesFile = rootProject.file('gradle-local.properties')
+def localProperties = new Properties()
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+
+// Helper function to get property from local file, environment variable, or default
+def getSecretProperty = { key, defaultValue = '' ->
+    return localProperties.getProperty(key) ?: System.getenv(key) ?: defaultValue
+}
+
+// Function to convert all properties from local file to JVM arguments
+def getSecretJvmArgs = {
+    def secretArgs = []
+    localProperties.each { key, value ->
+        secretArgs.add("-D${key}=${value}")
+    }
+    return secretArgs
+}
+
+def npmExecutable() {
+    if (Os.isFamily(Os.FAMILY_WINDOWS)) {
+        return 'npm.cmd'
+    } else {
+        return 'npm'
+    }
+}
 
 // currently we use Java 11 for development
 sourceCompatibility = JavaVersion.VERSION_11
@@ -88,7 +119,7 @@ java {
 farms {
     farm 'researchspace', {
         // setup blazegraph for local development
-        webapp 'com.blazegraph:blazegraph-war:2.2.0-20160908.003514-6',
+        webapp file('libs/blazegraph-2.2.0.war'),
             contextPath: '/blazegraph',
             overlays: [':blazegraph-vocabularies']
 
@@ -130,6 +161,8 @@ def defaultJvmArgs = [
     // for properties that get value from project.properties see gradle.properties file for more details
     "-Dconfig.environment.sparqlEndpoint=${project.properties['sparqlEndpoint']}",
     "-Dconfig.proxy.IIIF.targetUri=${project.properties['iiifScaler']}",
+    "-Dconfig.proxy.iiif-server.targetUri=${project.properties['iiifScaler']}",
+    "-Dconfig.proxy.iiif-server.stripPathPrefix=/iiif/2",
     "-Dconfig.environment.upload-iiifFolder=file://${projectDir.getAbsolutePath()}${project.properties['iiifFolder']}",
 
     // delopment storages for image upload functionality
@@ -212,27 +245,27 @@ gretty {
             "-Dlog4j.configurationFile=classpath:org/researchspace/logging/${findProperty('logLevel')}.xml",
 
             "-Dconfig.environment.shiroConfig=${projectDir.getAbsolutePath()}/src/main/resources/org/researchspace/apps/default/config/shiro.ini"
-        ]
+        ] + getSecretJvmArgs()
     }
 }
 
 
 // install npm dependencies in development mode
 task npmInstall(type: Exec) {
-    executable 'npm'
+    executable npmExecutable()
     args 'i', '--no-audit', '--no-fund', '--loglevel=error'
 }
 
 // we want to get clean node_modules when we are building on CI or production version locally
 // see https://docs.npmjs.com/cli/ci
 task npmInstallCi(type: Exec) {
-    executable 'npm'
+    executable npmExecutable()
     args 'ci', '--no-audit', '--no-fund', '--loglevel=error'
 }
 
 // execute webpack in production mode with minifications, etc
 task runProdWebpack(type: Exec) {
-    executable 'npm'
+    executable npmExecutable()
     args 'run', 'prod'
 }
 tasks.runProdWebpack.dependsOn npmInstallCi
@@ -243,7 +276,7 @@ task startWebpack(type: com.github.psxpaul.task.ExecFork) {
     // see also https://github.com/springdoc/springdoc-openapi-gradle-plugin/pull/142
     workingDir = java.nio.file.Files.createTempDirectory('webpack').toFile()
 
-    executable = 'npm'
+    executable = npmExecutable()
     args = [ 'run', '--prefix', projectDir.getAbsolutePath(), 'dev' ]
     timeout = 1200
 
@@ -271,9 +304,9 @@ project.afterEvaluate {
 
 
     // for some reason overlay explode task that is needed for farm overlays is not added as a dependency
-    tasks.farmRunresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-war-2.2.0-20160908.003514-6.war']
-    tasks.farmRunDebugresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-war-2.2.0-20160908.003514-6.war']
-    tasks.buildProductresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-war-2.2.0-20160908.003514-6.war']
+    tasks.farmRunresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-2.2.0.war']
+    tasks.farmRunDebugresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-2.2.0.war']
+    tasks.buildProductresearchspace.dependsOn tasks['farmOverlayArchiveresearchspaceblazegraph-2.2.0.war']
 
     // connect our custom tasks with tasks from gretty
     tasks.debugAll.dependsOn tasks.farmRunDebugresearchspace
@@ -286,7 +319,7 @@ project.afterEvaluate {
 // execute frontend tests
 task testKarma(type: Exec) {
     workingDir "$projectDir/webpack"
-    executable 'npm'
+    executable npmExecutable()
     args 'run', 'test-ci'
 }
 tasks.testKarma.dependsOn npmInstall
@@ -302,9 +335,6 @@ task runWiremock(type: JavaExec) {
 
 repositories {
     mavenCentral()
-
-    // for blazegraph war
-    maven { url 'https://oss.sonatype.org/content/repositories/snapshots' }
 
     // for digilib war
     maven { url 'https://robcast.github.io/digilib-repo/maven-repo' }
@@ -420,7 +450,7 @@ dependencies {
         "org.apache.commons:commons-lang3:3.10",
 
         // configuration
-        "org.apache.commons:commons-configuration2:2.7",
+        "org.apache.commons:commons-configuration2:2.11.0",
         "commons-beanutils:commons-beanutils:1.9.4",
 
         //guava

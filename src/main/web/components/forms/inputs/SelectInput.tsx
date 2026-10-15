@@ -1,6 +1,6 @@
 /**
  * ResearchSpace
- * Copyright (C) 2022-2024, © Kartography Community Interest Company
+ * Copyright (C) 2022-2025, © Kartography Community Interest Company
  * Copyright (C) 2020, © Trustees of the British Museum
  * Copyright (C) 2015-2019, metaphacts GmbH
  *
@@ -25,13 +25,13 @@ import * as Immutable from 'immutable';
 import * as React from 'react';
 import { Button } from 'react-bootstrap';
 import * as _ from 'lodash';
-import { DropdownButton, MenuItem } from 'react-bootstrap';
 
 import { Cancellation } from 'platform/api/async/Cancellation';
 import { Rdf } from 'platform/api/rdf';
 
 import { TemplateItem } from 'platform/components/ui/template';
 
+import { DropdownWithFilter } from './dropdown/DropdownWithFilter';
 import { FieldDefinition, getPreferredLabel } from '../FieldDefinition';
 import { FieldValue, AtomicValue, EmptyValue, SparqlBindingValue, ErrorKind, DataState } from '../FieldValues';
 import { SingleValueInput, AtomicValueInput, AtomicValueInputProps } from './SingleValueInput';
@@ -47,7 +47,9 @@ import { ConfigHolder } from 'platform/api/services/config-holder';
 type nestedFormEl = {
   label?: string,
   nestedForm?: string,
-  modalId?: string
+  modalId?: string,
+  parentIri?: string,
+  passValuesFor?: string[]
 }
 
 export interface SelectInputProps extends AtomicValueInputProps {
@@ -100,6 +102,19 @@ export interface SelectInputProps extends AtomicValueInputProps {
    * If set to true, the resource can not be edited and the Edit button will not be shown and will not possible to open the resource in a new tab
    */
   readonlyResource?: boolean;
+
+  /**
+   * If set to false, the filter input in the dropdown will be hidden
+   * @default true
+   */
+  showDropdownFilter?: boolean;
+
+  /**
+   * If set to true, re-initiates the value set each time the dropdown is opened
+   * @default false
+   */
+  updateListOnOpen?: boolean;
+
 }
 
 interface State {
@@ -110,7 +125,10 @@ interface State {
   nestedFormTemplates?: nestedFormEl[];
   labelFormSelected?: string;
   valueSelectedWithoutEditForm?: boolean;
-  modalId?: string
+  modalId?: string,
+  parentIri?: string,
+  passValuesFor?: string[]
+  filterValue?: string;
 }
 
 const SELECT_TEXT_CLASS = 'select-text-field';
@@ -127,7 +145,8 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
     this.state = {
       valueSet: Immutable.List<SparqlBindingValue>(),
       nestedFormOpen: false,
-      nestedFormTemplates: []
+      nestedFormTemplates: [],
+      filterValue: ''
     };
   }
 
@@ -180,9 +199,9 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
           .then(binding=>{
             if (binding.resourceFormIri) {
               if (binding.scheme)
-                this.setState({activeForm: `{{> "${binding.resourceFormIri.value}" nested=true editable=true mode="edit" scheme="${binding.scheme.value}"}}`});
+                this.setState({activeForm: `{{> "${binding.resourceFormIri.value}" nested=true editable=true mode="edit" subject="${rdfNode.value}" scheme="${binding.scheme.value}"}}`});
               else  
-                this.setState({activeForm: `{{> "${binding.resourceFormIri.value}" nested=true editable=true mode="edit"}}`});
+                this.setState({activeForm: `{{> "${binding.resourceFormIri.value}" nested=true editable=true mode="edit" subject="${rdfNode.value}"}}`});
             }
             else
                 {this.setState({activeForm: undefined, valueSelectedWithoutEditForm: true});}})
@@ -290,8 +309,8 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
     return D.span({ id: v.label, className: OPTION_CLASS }, v.label || v.value.value);
   };
 
-  private openSelectedNestedForm(formTemplate: string) {
-    tryExtractNestedForm(this.props.children, this.context, formTemplate)
+  private openSelectedNestedForm(formTemplate: string, parentIri?: string, passValuesFor?: string[]) {
+    tryExtractNestedForm(this.props.children, this.context, formTemplate, Rdf.iri(parentIri), passValuesFor)
       .then(nestedForm => {
         if (nestedForm != undefined) {
          this.setState({nestedForm});
@@ -315,11 +334,16 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
   private onDropdownSelectHandler(label: string) {
     const nestedFormTemplateSelected = this.state.nestedFormTemplates.filter((e) => e.label === label)[0].nestedForm
     const modalId = this.state.nestedFormTemplates.filter((e) => e.label === label)[0].modalId
+    const parentIri = this.state.nestedFormTemplates.filter((e) => e.label === label)[0].parentIri
+    const passValuesFor = this.state.nestedFormTemplates.filter((e) => e.label === label)[0].passValuesFor
+    
     this.setState({
       labelFormSelected: label,
-      modalId
+      modalId,
+      parentIri,
+      passValuesFor
     })
-    this.openSelectedNestedForm(nestedFormTemplateSelected)
+    this.openSelectedNestedForm(nestedFormTemplateSelected, parentIri, passValuesFor)
   }
 
   render() {
@@ -353,21 +377,27 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
           value={selectedValue}
           optionRenderer={this.optionRenderer}
           valueRenderer={this.valueRenderer}
+          onOpen={() => {this.props.updateListOnOpen && this.initValueSet()}}
         />
         <ValidationMessages errors={FieldValue.getErrors(this.props.value)} />
         { showCreateNewButton && (
           <Button className={`${SELECT_TEXT_CLASS}__create-button btn-textAndIcon`} onClick={() => this.onDropdownSelectHandler(this.state.nestedFormTemplates[0].label)}>
-            <Icon iconType='round' iconName='add_box'/>
-            <span>New</span>
+            <Icon iconType='round' iconName='add'/>
           </Button>
         )}
         { showCreateNewDropdown && (
-          <DropdownButton title="New" pullRight id="add-form" onSelect={(label) => this.onDropdownSelectHandler(label)}>
-            {this.state.nestedFormTemplates.map((e) => {
-                return (<MenuItem key={e.label} eventKey={e.label} draggable={false}>{e.label}</MenuItem>)
-              }
-            )}
-          </DropdownButton>
+          <DropdownWithFilter
+            id="add-form"
+            title=""
+            items={this.state.nestedFormTemplates}
+            filterValue={this.state.filterValue || ''}
+            onFilterChange={v => this.setState({ filterValue: v })}
+            onSelect={item => this.onDropdownSelectHandler(String(item.label))}
+            getLabel={item => String(item.label)}
+            placeholder="Filter..."
+            noResultsText="No results"
+            showFilter={this.props.showDropdownFilter}
+          />
         )}
         { showEditButton && 
           <Button className={`${SELECT_TEXT_CLASS}__create-button btn-textAndIcon`} title='Edit' onClick={() => {this.onEditHandler(selectedValue)}}>
@@ -398,6 +428,8 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
             onSubmit={this.onNestedFormSubmit}
             onCancel={() => this.setState({ nestedFormOpen: false })}
             parent={this.htmlElement}
+            parentIri={this.state.parentIri}
+            passValuesFor={this.state.passValuesFor}
           >
             {this.state.nestedForm}
           </NestedModalForm>

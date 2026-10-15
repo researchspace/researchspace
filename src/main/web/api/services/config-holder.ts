@@ -20,11 +20,11 @@
 import * as Kefir from 'kefir';
 import * as SparqlJs from 'sparqljs';
 
+import { Rdf } from 'platform/api/rdf';
 import { SparqlUtil } from 'platform/api/sparql';
 
 import * as ConfigService from './config';
 import { NotEnoughPermissionsError } from './security';
-import Rdf = require('../rdf/core/Rdf');
 
 interface RawConfig {
   environment: EnvironmentConfig;
@@ -127,7 +127,9 @@ export class ConfigHolderClass {
     const labelPaths = preferredLabels ? preferredLabels.value : [];
     const thumbnailPaths = preferredThumbnails ? preferredThumbnails.value : [];
     this.uiConfig = {
+      preferredLabels: labelPaths,
       preferredLanguages: preferredLanguages ? preferredLanguages.value : [],
+      preferredThumbnails: thumbnailPaths,
       labelPropertyPattern: makePropertyPattern(labelPaths),
       labelPropertyPath: makePropertyPath(labelPaths),
       thumbnailPropertyPattern: makePropertyPattern(thumbnailPaths),
@@ -161,7 +163,9 @@ interface RawUIConfig {
 }
 
 export interface UIConfig {
+  readonly preferredLabels: ReadonlyArray<string>;
   readonly preferredLanguages: ReadonlyArray<string>;
+  readonly preferredThumbnails: ReadonlyArray<string>;
   readonly labelPropertyPattern: string;
   readonly labelPropertyPath: SparqlJs.PropertyPath;
   readonly thumbnailPropertyPattern: string;

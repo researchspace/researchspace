@@ -17,7 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-const h = require('history');
+import * as h from 'history';
 import * as React from 'react';
 import * as _ from 'lodash';
 import * as Kefir from 'kefir';
@@ -107,7 +107,7 @@ export function getCurrentUrl(): uri.URI {
  * are redirected to frame component.
  */
 let inFrame = false;
-let inFrameNavigationHandler: (iri: Rdf.Iri, props?: {}) => boolean;
+let inFrameNavigationHandler: (iri: Rdf.Iri, props?: {}, repository?: string) => boolean;
 export function setFrameNavigation(enable: boolean, handler?: typeof inFrameNavigationHandler) {
   inFrame = enable;
   inFrameNavigationHandler = handler;
@@ -123,10 +123,10 @@ export function navigateToResource(
   repository?: string,
   fragment?: string
 ): Kefir.Property<void> {
-  if (inFrame && inFrameNavigationHandler(iri, props)) {
+  if (inFrame && inFrameNavigationHandler(iri, props, repository)) {
     return Kefir.constant(null);
   } else {
-    return constructUrlForResource(iri, props, repository, fragment).flatMap(navigateToUrl).toProperty();
+    return navigateToUrl(constructUrlForResource(iri, props, repository, fragment));
   }
 }
 
@@ -137,7 +137,7 @@ export function navigateToResource(
  * new windows/tab not from the action triggered by the user
  */
 export function openResourceInNewWindow(iri: Rdf.Iri, props?: {}, repository?: string): void {
-  window.open(construcUrlForResourceSync(iri, props, repository).toString(), '_blank');
+  window.open(constructUrlForResourceSync(iri, props, repository).toString(), '_blank');
 }
 
 export function openExternalLink(url: uri.URI, target = '_blank') {
@@ -189,23 +189,22 @@ export function constructUrlForResource(
   props: {} = {},
   repository = 'default',
   fragment = ''
-): Kefir.Property<uri.URI> {
+): uri.URI {
   const simpleUrl = constructSimpleUrl(iri, props, repository, fragment);
   if (simpleUrl) {
-    return Kefir.constant(simpleUrl);
+    return simpleUrl;
   } else {
-    return getPrefixedUri(iri).map((mUri) => {
-      if (mUri.isJust) { 
-        const resourcePath = ConfigHolder.getEnvironmentConfig().resourceUrlMapping.value;
-        return constructUrl(`${resourcePath}${mUri.get()}`, props, repository, fragment);
-      } else {
-        return construcUrlForResourceSync(iri, props, repository, fragment);
-      }
-    });
+    const mUri = getPrefixedUri(iri);
+    if (mUri.isJust) {
+      const resourcePath = ConfigHolder.getEnvironmentConfig().resourceUrlMapping.value;
+      return constructUrl(`${resourcePath}${mUri.get()}`, props, repository, fragment);
+    } else {
+      return constructUrlForResourceSync(iri, props, repository, fragment);
+    }
   }
 }
 
-export function construcUrlForResourceSync(iri: Rdf.Iri, props: {} = {}, repository = 'default', fragment = '') {
+export function constructUrlForResourceSync(iri: Rdf.Iri, props: {} = {}, repository = 'default', fragment = '') {
   const simpleUrl = constructSimpleUrl(iri, props, repository, fragment);
   if (simpleUrl) {
     return simpleUrl;
@@ -217,9 +216,9 @@ export function construcUrlForResourceSync(iri: Rdf.Iri, props: {} = {}, reposit
 }
 
 /**
- * If IRI is a resolvalbe one, which means it starts with platformBaseIri, then we can construct
+ * If IRI is a resolvable one, which means it starts with platformBaseIri, then we can construct
  * a simple URL. E.g
- * http://example.com/resource/123 and platform is actually runnnig on http://example.com/resource.
+ * http://example.com/resource/123 and platform is actually running on http://example.com/resource.
  * In this case there is no need to resolve IRI to prefixed IRI or use ?uri query parameter.
  */
 function constructSimpleUrl(
@@ -334,7 +333,7 @@ export function resolveResourceIri(url: uri.URI): Kefir.Property<Data.Maybe<Rdf.
     // request to http://localhost:10214/resource/person/Bob URL will be properly resolved
     // to <http://localhost:10214/resource/person/Bob> resource
     const prefixedIriStr = url.path().substring('/resource/'.length);
-    return getFullIri(prefixedIriStr);
+    return Kefir.constant(getFullIri(prefixedIriStr));
   }
 }
 

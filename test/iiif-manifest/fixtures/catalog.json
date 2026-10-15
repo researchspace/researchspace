@@ -1,0 +1,2439 @@
+{
+  "schemaVersion": 1,
+  "created": "2026-10-15",
+  "purpose": "Pre-implementation contract fixtures for ResearchSpace IIIF parsing; not a production parser",
+  "diagnosticMatching": "required subset: code, path, severity and scope; additional diagnostics allowed unless forbidden by assertions",
+  "canvasCountDefinition": "Number of ordered canvas entries in selected sequence for v2, or manifest items for v3; includes impaired entries. Null means no model count required.",
+  "cases": [
+    {
+      "id": "v2-minimal-service",
+      "input": "cases/v2-minimal-service/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve manifest and canvas IDs exactly.",
+          "One painting body, one image service; canvas geometry 1000 x 800."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            2
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "58c37929cf8790a5d8ca304fbcbbc37b01626265a2edf250f39a2b23a6815006"
+    },
+    {
+      "id": "v2-direct-image",
+      "input": "cases/v2-direct-image/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Image is painting content without an Image API service.",
+          "No info.json URL may be invented."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [],
+          "serviceVersions": []
+        }
+      },
+      "notes": "",
+      "sha256": "66755cf38d0f308ca42ff8d882958f2604581b8aee696e05dd124635e2a00603"
+    },
+    {
+      "id": "v2-canvas-image-size-difference",
+      "input": "cases/v2-canvas-image-size-difference/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Canvas stays 1000 x 800; image stays 5000 x 4000.",
+          "Canvas x=100 corresponds to image x=500 for whole-canvas painting; do not overwrite geometry."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 5000,
+              "height": 4000
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            2
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "0748a846d41e718bfcd8fa8487a0d3e19c85460940ce8314b82405021fc4f652"
+    },
+    {
+      "id": "v2-extensions-and-decoys",
+      "input": "cases/v2-extensions-and-decoys/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Same painting content as baseline; never use extension decoy as image.",
+          "Preserve unknown properties in original document.",
+          "Do not fetch extension contexts."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            2
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "c745dac1852b945707362ee26a08c4bb2371364d138d138ddfd05f69e0e06fd4"
+    },
+    {
+      "id": "v2-multilingual-label",
+      "input": "cases/v2-multilingual-label/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain all languages and values; do not stringify label objects."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "f128de0c4af67e1531278555e3c7fe6e226ce87ae1cdbeb5a08130e0d92d5f10"
+    },
+    {
+      "id": "v2-two-canvases",
+      "input": "cases/v2-two-canvases/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 2,
+        "diagnostics": [],
+        "assertions": [
+          "Canvas order is /canvas/1 then /canvas/2.",
+          "Same image service on different canvases must not collapse canvas identity."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1",
+            "https://fixtures.example.org/canvas/2"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "51086f904d142a3fae03a965c3ccb7019a68fcabbc5595af3d8f28799db733d5"
+    },
+    {
+      "id": "v2-missing-label",
+      "input": "cases/v2-missing-label/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_LABEL",
+            "path": "/label",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Generate a display fallback; retain stable manifest ID."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "082c6200419b9b2b25fb1c562cbe495f785d69af431ad84178ed20623ddde487"
+    },
+    {
+      "id": "v2-missing-context",
+      "input": "cases/v2-missing-context/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "VERSION_INFERRED",
+            "path": "/@context",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "5a6b9834f2d424d80f2a1be848d8488798f4f60d0a9828d7e37001dfb35a8ab7"
+    },
+    {
+      "id": "v2-context-version-conflict",
+      "input": "cases/v2-context-version-conflict/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": 2,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "VERSION_CONFLICT",
+            "path": "/@context",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "8d004ead52fba81f75dd10ad491f65dd5f8e6f23e7bad1c1f15c4dfb89b36718"
+    },
+    {
+      "id": "v2-missing-canvas-id",
+      "input": "cases/v2-missing-canvas-id/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_CANVAS_ID",
+            "path": "/sequences/0/canvases/0/@id",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Keep inspectable canvas entry; annotation eligibility is blocked; never mint a transient target silently."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "380308ca6ae0d05fa1748c5fbb237be7659e42431250b5ed6caaabcf981eb7e4"
+    },
+    {
+      "id": "v2-duplicate-canvas-id",
+      "input": "cases/v2-duplicate-canvas-id/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 2,
+        "diagnostics": [
+          {
+            "code": "DUPLICATE_CANVAS_ID",
+            "path": "/sequences/0/canvases/1/@id",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Retain two ordered entries for inspection; block annotation on conflicting identities."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1",
+            "https://fixtures.example.org/canvas/1"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "1358f63dc8804a55cf96b47b00388af278acfc41ede4998b1baee51839f7bad4"
+    },
+    {
+      "id": "v2-invalid-canvas-dimensions",
+      "input": "cases/v2-invalid-canvas-dimensions/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "INVALID_DIMENSION",
+            "path": "/sequences/0/canvases/0/width",
+            "severity": "error",
+            "scope": "canvas"
+          },
+          {
+            "code": "INVALID_DIMENSION",
+            "path": "/sequences/0/canvases/0/height",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Do not use image dimensions to silently repair canvas coordinates."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "bf32dc4dca808657820625f82d13e1f034cd05728cfec3477e2b0be4ad2279fa"
+    },
+    {
+      "id": "v2-missing-canvas-dimensions",
+      "input": "cases/v2-missing-canvas-dimensions/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_CANVAS_DIMENSIONS",
+            "path": "/sequences/0/canvases/0",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Image dimensions are not evidence of intended canvas coordinates."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "35aef26d81c388980840fccae6a6a34619b33cb921ba7be84fa83bf362b999d8"
+    },
+    {
+      "id": "v2-unknown-service",
+      "input": "cases/v2-unknown-service/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNRECOGNISED_SERVICE",
+            "path": "/sequences/0/canvases/0/images/0/resource/service",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Keep direct image body; do not treat custom service as an Image API."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "f30ba72964456bdb11510d25a8d6eae6c3facde2861e70af9345c297436edc9b"
+    },
+    {
+      "id": "v2-wrong-target",
+      "input": "cases/v2-wrong-target/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "TARGET_CANVAS_MISMATCH",
+            "path": "/sequences/0/canvases/0/images/0/on",
+            "severity": "error",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "1e7bc14653de6983292f4526cb995a10eb9a2bdbd58458e534da7f972b8b1d64"
+    },
+    {
+      "id": "v2-one-broken-one-good-canvas",
+      "input": "cases/v2-one-broken-one-good-canvas/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 2,
+        "canvasCount": 2,
+        "diagnostics": [
+          {
+            "code": "MISSING_PAINTING_BODY",
+            "path": "/sequences/0/canvases/0/images/0/resource",
+            "severity": "error",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [
+          "Second canvas remains usable; first canvas failure does not reject document."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "3654b029bb345adf2756eb421478c87a795e08c47ba8357b3397e5e996e00726"
+    },
+    {
+      "id": "v2-fragment-target",
+      "input": "cases/v2-fragment-target/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve base canvas ID and target rectangle 100,150,200,250.",
+          "Do not stretch image over the whole canvas."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "targetRectangles": [
+            [
+              100,
+              150,
+              200,
+              250
+            ]
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "daa8e4c56cae6af5fc531c65a1388d579b54a765ce4658027b29f3725acd63d6"
+    },
+    {
+      "id": "v2-unsafe-metadata-html",
+      "input": "cases/v2-unsafe-metadata-html/input.json",
+      "origin": "synthetic",
+      "category": "security",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNSAFE_HTML",
+            "path": "/metadata/0/value",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Retain raw original; display text or sanitised permitted HTML only.",
+          "Never execute markup or follow its image URL during parsing."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "3957eaf523708c2f7baa1ba91673c3a01ebaa11ec49e7abb727671327a6cc329"
+    },
+    {
+      "id": "v2-service-lookup-offline",
+      "input": "cases/v2-service-lookup-offline/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Pure parser performs zero requests; optional resolver may use exact mocked service URL.",
+          "Resolver must leave declared canvas dimensions unchanged."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "58c37929cf8790a5d8ca304fbcbbc37b01626265a2edf250f39a2b23a6815006",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/image/info.json",
+          "status": 200,
+          "json": {
+            "@context": "http://iiif.io/api/image/2/context.json",
+            "@id": "https://fixtures.example.org/image",
+            "protocol": "http://iiif.io/api/image",
+            "profile": [
+              "http://iiif.io/api/image/2/level1.json"
+            ],
+            "width": 5000,
+            "height": 4000
+          }
+        }
+      ]
+    },
+    {
+      "id": "v3-minimal-service",
+      "input": "cases/v3-minimal-service/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve manifest and canvas IDs exactly.",
+          "One painting body, one image service; canvas geometry 1000 x 800."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "3ab686006a10a6065efdba15d0be58dec5eef0739edfcd69387fd3cbc7ea8ea6"
+    },
+    {
+      "id": "v3-direct-image",
+      "input": "cases/v3-direct-image/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Image is painting content without an Image API service.",
+          "No info.json URL may be invented."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [],
+          "serviceVersions": []
+        }
+      },
+      "notes": "",
+      "sha256": "5e1c55147e1958cb05cef129de01548fc18c31ff4b307adb34f4ad3c8d9c0467"
+    },
+    {
+      "id": "v3-canvas-image-size-difference",
+      "input": "cases/v3-canvas-image-size-difference/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Canvas stays 1000 x 800; image stays 5000 x 4000.",
+          "Canvas x=100 corresponds to image x=500 for whole-canvas painting; do not overwrite geometry."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 5000,
+              "height": 4000
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "7992cad457fa3d413db16c031bbed89f3e8a080938cc73d8d3e230545e321949"
+    },
+    {
+      "id": "v3-extensions-and-decoys",
+      "input": "cases/v3-extensions-and-decoys/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Same painting content as baseline; never use extension decoy as image.",
+          "Preserve unknown properties in original document.",
+          "Do not fetch extension contexts."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "19741dbfcf420c095f420757c80fcfaa9ff190bd3ade2ca9bc5d55e299d2e7c2"
+    },
+    {
+      "id": "v3-multilingual-label",
+      "input": "cases/v3-multilingual-label/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain all languages and values; do not stringify label objects."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "4fc87c97adc5520cdaf5292ec26295e44fd66cf6d89d5e46c967f8770fe892de"
+    },
+    {
+      "id": "v3-two-canvases",
+      "input": "cases/v3-two-canvases/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 2,
+        "diagnostics": [],
+        "assertions": [
+          "Canvas order is /canvas/1 then /canvas/2.",
+          "Same image service on different canvases must not collapse canvas identity."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1",
+            "https://fixtures.example.org/canvas/2"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "7ba40d6ca8404bcb7c901135b1b2bd5d9a52d1513959f6486dae3355422af5ea"
+    },
+    {
+      "id": "v3-missing-label",
+      "input": "cases/v3-missing-label/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_LABEL",
+            "path": "/label",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Generate a display fallback; retain stable manifest ID."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "f6caf2d0f7f999b172b6a9ff70df86ef9cbf89039f6974cee45f4d02a390b646"
+    },
+    {
+      "id": "v3-missing-context",
+      "input": "cases/v3-missing-context/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "VERSION_INFERRED",
+            "path": "/@context",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "b6c45b64b84b3ebad0adb5030c1e0218e1ff483db256131791d1ecf11aed8e0c"
+    },
+    {
+      "id": "v3-context-version-conflict",
+      "input": "cases/v3-context-version-conflict/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": 3,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "VERSION_CONFLICT",
+            "path": "/@context",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "821da96152ae5d0cdc34834be4e8eb9ff50576a29bb76cb29e2ad6ddfa09490d"
+    },
+    {
+      "id": "v3-missing-canvas-id",
+      "input": "cases/v3-missing-canvas-id/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_CANVAS_ID",
+            "path": "/items/0/id",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Keep inspectable canvas entry; annotation eligibility is blocked; never mint a transient target silently."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "2407bd9edb045cfd3581116dcd4221e5d3f94e013a19719dee4bc326838fbd72"
+    },
+    {
+      "id": "v3-duplicate-canvas-id",
+      "input": "cases/v3-duplicate-canvas-id/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 2,
+        "diagnostics": [
+          {
+            "code": "DUPLICATE_CANVAS_ID",
+            "path": "/items/1/id",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Retain two ordered entries for inspection; block annotation on conflicting identities."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1",
+            "https://fixtures.example.org/canvas/1"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "b56f281e5c4fd45be34bbafbf4b11a7c0e71985aec5d87db39be480adeaa2dce"
+    },
+    {
+      "id": "v3-invalid-canvas-dimensions",
+      "input": "cases/v3-invalid-canvas-dimensions/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "INVALID_DIMENSION",
+            "path": "/items/0/width",
+            "severity": "error",
+            "scope": "canvas"
+          },
+          {
+            "code": "INVALID_DIMENSION",
+            "path": "/items/0/height",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Do not use image dimensions to silently repair canvas coordinates."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "ca8381177bc61d7c33436f1ba0fde49a46db1bf61a2328ed4c83eff3ecf92976"
+    },
+    {
+      "id": "v3-missing-canvas-dimensions",
+      "input": "cases/v3-missing-canvas-dimensions/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "MISSING_CANVAS_DIMENSIONS",
+            "path": "/items/0",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Image dimensions are not evidence of intended canvas coordinates."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "2261bacb6e9aef8c37becd5f422e5ebb896d2327bea4f2eb00241507c41170e7"
+    },
+    {
+      "id": "v3-unknown-service",
+      "input": "cases/v3-unknown-service/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNRECOGNISED_SERVICE",
+            "path": "/items/0/items/0/items/0/body/service",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Keep direct image body; do not treat custom service as an Image API."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "57409f494487e2bfe4f9b503ea07270a51094049ea7a52837b64a386b75cf43e"
+    },
+    {
+      "id": "v3-wrong-target",
+      "input": "cases/v3-wrong-target/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "TARGET_CANVAS_MISMATCH",
+            "path": "/items/0/items/0/items/0/target",
+            "severity": "error",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "b0f1d22819c240159ad0d3a0e4ee8cdf2b2b8734803b0863fc4e54beebd65aed"
+    },
+    {
+      "id": "v3-one-broken-one-good-canvas",
+      "input": "cases/v3-one-broken-one-good-canvas/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 2,
+        "diagnostics": [
+          {
+            "code": "MISSING_PAINTING_BODY",
+            "path": "/items/0/items/0/items/0/body",
+            "severity": "error",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [
+          "Second canvas remains usable; first canvas failure does not reject document."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "c5d8c54761bb725290ca2e66322ffe4b8ad2e17b78d1d9fa4c547a01bd371263"
+    },
+    {
+      "id": "v3-fragment-target",
+      "input": "cases/v3-fragment-target/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve base canvas ID and target rectangle 100,150,200,250.",
+          "Do not stretch image over the whole canvas."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "targetRectangles": [
+            [
+              100,
+              150,
+              200,
+              250
+            ]
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "08874a95d406ac07d9942d223d5e131616c1938085164c40841392eb0fe6152a"
+    },
+    {
+      "id": "v3-unsafe-metadata-html",
+      "input": "cases/v3-unsafe-metadata-html/input.json",
+      "origin": "synthetic",
+      "category": "security",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNSAFE_HTML",
+            "path": "/metadata/0/value",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Retain raw original; display text or sanitised permitted HTML only.",
+          "Never execute markup or follow its image URL during parsing."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "9d0ad1041d3360465f2e299ea10531355918a5c217ca8476af69b825838d5ab8"
+    },
+    {
+      "id": "v3-service-lookup-offline",
+      "input": "cases/v3-service-lookup-offline/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Pure parser performs zero requests; optional resolver may use exact mocked service URL.",
+          "Resolver must leave declared canvas dimensions unchanged."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "3ab686006a10a6065efdba15d0be58dec5eef0739edfcd69387fd3cbc7ea8ea6",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/image/info.json",
+          "status": 200,
+          "json": {
+            "@context": "http://iiif.io/api/image/3/context.json",
+            "id": "https://fixtures.example.org/image",
+            "type": "ImageService3",
+            "protocol": "http://iiif.io/api/image",
+            "profile": "level1",
+            "width": 5000,
+            "height": 4000
+          }
+        }
+      ]
+    },
+    {
+      "id": "v2-multiple-sequences",
+      "input": "cases/v2-multiple-sequences/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 2,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve two sequences; default selection first sequence, no concatenation."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "sequenceCount": 2,
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1",
+            "https://fixtures.example.org/canvas/2"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "774ac026779a8913783ebe7058182964a8ef02b74592bd874a1d47b8cf079233"
+    },
+    {
+      "id": "v2-choice",
+      "input": "cases/v2-choice/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve default and alternate as alternatives, not layers."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "choiceOptionCount": 2,
+          "paintingCount": 1
+        }
+      },
+      "notes": "",
+      "sha256": "8515a017d71871f19777bc90baf65e0fbe4b9993f112d5966d88981dcde7c0a2"
+    },
+    {
+      "id": "v2-image-service-3",
+      "input": "cases/v2-image-service-3/input.json",
+      "origin": "synthetic",
+      "category": "compatibility",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Presentation version 2; service version 3.",
+          "Do not rewrite service as v2 merely because manifest is v2."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "notes": "Cross-version service extension; not a claim of strict Presentation 2 core conformance.",
+      "sha256": "eece615b325e5cea1b42d85efe23177722ce056123c1f35ad419a984e3b9e5da"
+    },
+    {
+      "id": "v3-image-service-2",
+      "input": "cases/v3-image-service-2/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Presentation version 3; service version 2."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "serviceVersions": [
+            2
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "1fb14aba3ff42a56d683b11192c97f66476e81a5ed77727c318373888461f10d"
+    },
+    {
+      "id": "v3-services-auth-before-image",
+      "input": "cases/v3-services-auth-before-image/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Image service selected by recognised semantics, not array position.",
+          "Authentication service retained separately."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "a26ed323014e878e95d606595d048a0ef0712bd77fafb1589d1914fde8e36a39"
+    },
+    {
+      "id": "v3-choice",
+      "input": "cases/v3-choice/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "One painting annotation with two ordered alternatives; not two canvases or stacked bodies."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "choiceOptionCount": 2,
+          "paintingCount": 1
+        }
+      },
+      "notes": "",
+      "sha256": "c96845a75246244e5a0f1e1fe307e2a97516075124fcc9487733ef151457ad85"
+    },
+    {
+      "id": "v3-composite-two-images",
+      "input": "cases/v3-composite-two-images/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain both painting annotations and rectangles in order; composition is not Choice."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "paintingCount": 2,
+          "targetRectangles": [
+            [
+              0,
+              0,
+              500,
+              800
+            ],
+            [
+              500,
+              0,
+              500,
+              800
+            ]
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "a52549a2626bb93cea25d41dd94f04e0752844734bfb9604a9d93e6ee0637618"
+    },
+    {
+      "id": "v3-specific-resource-target",
+      "input": "cases/v3-specific-resource-target/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Equivalent target geometry to v3-fragment-target."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "targetRectangles": [
+            [
+              100,
+              150,
+              200,
+              250
+            ]
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "197f7c128c826032d14da21ad5769f74718c299185ccdafccb8dfd70f04d5f9e"
+    },
+    {
+      "id": "v3-unknown-selector",
+      "input": "cases/v3-unknown-selector/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNSUPPORTED_SELECTOR",
+            "path": "/items/0/items/0/items/0/target/selector",
+            "severity": "warning",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [
+          "Preserve selector; annotation eligibility blocked until geometry can be interpreted."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "ac2b2a249042fabca20f44aef232a2309f426c426603990cf4e38b17e5498270"
+    },
+    {
+      "id": "v3-body-array",
+      "input": "cases/v3-body-array/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain multiple bodies; do not silently select only index zero."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "b71f9ce3e258fffb93a31ab2c9e32d0b61ae8091e3abac73a3b7b4d3fbcc73d1"
+    },
+    {
+      "id": "v3-non-image-painting",
+      "input": "cases/v3-non-image-painting/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNSUPPORTED_PAINTING_BODY",
+            "path": "/items/0/items/0/items/0/body",
+            "severity": "warning",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "Image-focused parser capability case; body is identifiable even though image viewer support is out of scope.",
+      "sha256": "a5094421dba690232d2b42ea13efe06e7a09989ac8d59673aebc743ee16a83c0"
+    },
+    {
+      "id": "v3-empty-canvas",
+      "input": "cases/v3-empty-canvas/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "NO_PAINTING_CONTENT",
+            "path": "/items/0",
+            "severity": "warning",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Retain blank canvas; no fabricated image."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "8f537fac439a82c60ff6cfa9aeee1a66d0d0f4f1d196aeb30f252f5e8be2d4f4"
+    },
+    {
+      "id": "v3-empty-manifest",
+      "input": "cases/v3-empty-manifest/input.json",
+      "origin": "synthetic",
+      "category": "unsupported",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 0,
+        "diagnostics": [
+          {
+            "code": "NO_CANVASES",
+            "path": "/items",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "10ff8342f9703507fefd5e614e7dc82e5d57fea8ad1cc2e841f606ad4b8de562"
+    },
+    {
+      "id": "v3-singleton-items",
+      "input": "cases/v3-singleton-items/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "SINGLETON_COERCED",
+            "path": "/items",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "df3f62f7b69e34be9c2e041a7836d94439e2fe5e510fbbcc1ff12d4d94196945"
+    },
+    {
+      "id": "v3-singleton-items-strict",
+      "input": "cases/v3-singleton-items-strict/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "strict",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": 3,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "INVALID_ARRAY",
+            "path": "/items",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "df3f62f7b69e34be9c2e041a7836d94439e2fe5e510fbbcc1ff12d4d94196945"
+    },
+    {
+      "id": "v3-numeric-string-dimensions",
+      "input": "cases/v3-numeric-string-dimensions/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "NUMERIC_STRING_COERCED",
+            "path": "/items/0/width",
+            "severity": "warning",
+            "scope": "document"
+          },
+          {
+            "code": "NUMERIC_STRING_COERCED",
+            "path": "/items/0/height",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "Explicit compatibility policy only; no coercion of arbitrary text, infinity or negative values.",
+      "sha256": "64cc0ac4fc4b4e7512669ce179de1167fdca55a2f6790509a8d07751e2e67dd1"
+    },
+    {
+      "id": "v3-missing-context-strict",
+      "input": "cases/v3-missing-context-strict/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "strict",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": 3,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "MISSING_CONTEXT",
+            "path": "/@context",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "b6c45b64b84b3ebad0adb5030c1e0218e1ff483db256131791d1ecf11aed8e0c"
+    },
+    {
+      "id": "v3-relative-id-no-base",
+      "input": "cases/v3-relative-id-no-base/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNRESOLVED_RELATIVE_ID",
+            "path": "/items/0/id",
+            "severity": "error",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Do not resolve against browser page or uploaded local file path."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "12adf6a6272afec05cd167327c4c1a5fe602b794033b6697da0c6896d421ba87"
+    },
+    {
+      "id": "v3-relative-id-with-base",
+      "input": "cases/v3-relative-id-with-base/input.json",
+      "origin": "synthetic",
+      "category": "recoverable",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false,
+        "sourceUrl": "https://fixtures.example.org/manifest.json"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "RELATIVE_ID_RESOLVED",
+            "path": "/items/0/id",
+            "severity": "warning",
+            "scope": "document"
+          },
+          {
+            "code": "RELATIVE_ID_RESOLVED",
+            "path": "/items/0/items/0/items/0/target",
+            "severity": "warning",
+            "scope": "document"
+          }
+        ],
+        "assertions": [
+          "Resolve both references to https://fixtures.example.org/canvas/1; keep raw originals."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "20d6adb84b74efc1aac3990317087f086dc9c514bd1085a24570e802015dcec1"
+    },
+    {
+      "id": "v3-encoded-service-id",
+      "input": "cases/v3-encoded-service-id/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Service ID remains byte-for-byte unchanged; do not decode or double encode."
+        ],
+        "networkDuringPureParse": [],
+        "projection": {
+          "serviceIds": [
+            "https://fixtures.example.org/iiif/ark%3A%2F123%2Fa%252Fb"
+          ]
+        }
+      },
+      "notes": "",
+      "sha256": "be5237b3c8824b157cc6b4f7c702e383fea646511a61c347d7524c7b0afd9985"
+    },
+    {
+      "id": "v3-prototype-keys",
+      "input": "cases/v3-prototype-keys/input.json",
+      "origin": "synthetic",
+      "category": "security",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Unknown keys cannot mutate JavaScript prototypes when copying into model.",
+          "Original raw document retained; extension keys not executed."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "ea4731c9d54a7512cb27bd8bd8041dc0d6658d5746507c80af9be7dad33e8be4"
+    },
+    {
+      "id": "v3-context-redefinition",
+      "input": "cases/v3-context-redefinition/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": 3,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "CORE_TERM_REDEFINED",
+            "path": "/@context/1/items",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "Do not interpret redefined core terms as standard compact IIIF JSON.",
+      "sha256": "7b021c6253b9f7f552c9d411f1477744d84163e6888c5c7379e9ea43628ed2a1"
+    },
+    {
+      "id": "v2-external-supplementary-annotations",
+      "input": "cases/v2-external-supplementary-annotations/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Keep supplementary annotation reference separate from painting content.",
+          "No eager fetch by parser."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "944a722389ac9fd8a7d7d2f4da70f043e50ebfa98000b558b3187d47830d80f4",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/annotations/external",
+          "status": 200,
+          "json": {
+            "@id": "https://fixtures.example.org/annotations/external",
+            "@type": "sc:AnnotationList",
+            "resources": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "v3-external-supplementary-annotations",
+      "input": "cases/v3-external-supplementary-annotations/input.json",
+      "origin": "synthetic",
+      "category": "valid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Keep supplementary annotation reference separate from painting content.",
+          "No eager fetch by parser."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "cbb2e2e3857fdc90f0a19b5912ecad647ae7927ba3eaba7ea2e76ffaa44a08d0",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/annotations/external",
+          "status": 200,
+          "json": {
+            "id": "https://fixtures.example.org/annotations/external",
+            "type": "AnnotationPage",
+            "items": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "v3-external-painting-page",
+      "input": "cases/v3-external-painting-page/input.json",
+      "origin": "synthetic",
+      "category": "deferred",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "deferred",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "EXTERNAL_RESOURCE_REQUIRED",
+            "path": "/items/0/items/0",
+            "severity": "info",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Do not confuse absent items on referenced page with an empty embedded page."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "97f6bc11ad36de58b0634b070da10bfd8f858296d2345fc3ae7d151849cdc480",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/page/external",
+          "status": 200,
+          "json": {
+            "id": "https://fixtures.example.org/page/external",
+            "type": "AnnotationPage",
+            "items": [
+              {
+                "id": "https://fixtures.example.org/painting/1",
+                "type": "Annotation",
+                "motivation": "painting",
+                "body": {
+                  "id": "https://fixtures.example.org/image/full/max/0/default.jpg",
+                  "type": "Image",
+                  "format": "image/jpeg",
+                  "width": 1000,
+                  "height": 800,
+                  "service": [
+                    {
+                      "id": "https://fixtures.example.org/image",
+                      "type": "ImageService3",
+                      "profile": "level1"
+                    }
+                  ]
+                },
+                "target": "https://fixtures.example.org/canvas/1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "v3-external-page-404",
+      "input": "cases/v3-external-page-404/input.json",
+      "origin": "synthetic",
+      "category": "deferred",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "deferred",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "EXTERNAL_RESOURCE_REQUIRED",
+            "path": "/items/0/items/0",
+            "severity": "info",
+            "scope": "canvas"
+          }
+        ],
+        "assertions": [
+          "Pure parse returns deferred; resolver emits RESOURCE_FETCH_FAILED and does not reject other canvases."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "9c0726b2c6abf8e63c48acc95085cf1d3e744be7d261ed8a56d5531cb8eed274",
+      "mockResponses": [
+        {
+          "url": "https://fixtures.example.org/page/missing",
+          "status": 404,
+          "body": "Not found"
+        }
+      ]
+    },
+    {
+      "id": "v3-unsafe-image-url",
+      "input": "cases/v3-unsafe-image-url/input.json",
+      "origin": "synthetic",
+      "category": "security",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "partial",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "UNSAFE_RESOURCE_URL",
+            "path": "/items/0/items/0/items/0/body/id",
+            "severity": "error",
+            "scope": "painting"
+          }
+        ],
+        "assertions": [
+          "Never pass active URL to viewer; valid service candidate is retained separately."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "cb9565a1124c47e4edc3319a0cbf18d19496efd3215c667f5d5db612cb166869"
+    },
+    {
+      "id": "nonmanifest-collection",
+      "input": "cases/nonmanifest-collection/input.json",
+      "origin": "synthetic",
+      "category": "classification",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "not-manifest",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "NOT_A_MANIFEST",
+            "path": "/type",
+            "severity": "info",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "a1a2843280365d053d078adedbf10e39d507e58afab522283f1f26d26efaa3c7"
+    },
+    {
+      "id": "nonmanifest-image-info",
+      "input": "cases/nonmanifest-image-info/input.json",
+      "origin": "synthetic",
+      "category": "classification",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "not-manifest",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "NOT_A_MANIFEST",
+            "path": "/type",
+            "severity": "info",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "a1da9a900ab689a6ec32c94a391f590f4d8afc4b43132a49d3ed718e1ef49406"
+    },
+    {
+      "id": "nonmanifest-annotation-page",
+      "input": "cases/nonmanifest-annotation-page/input.json",
+      "origin": "synthetic",
+      "category": "classification",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "not-manifest",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "NOT_A_MANIFEST",
+            "path": "/type",
+            "severity": "info",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "e2ee115f0eadcb7a8fa6c36ef036eac4fdb91ab687bb7c88564cfa41aeead8b7"
+    },
+    {
+      "id": "truncated-json",
+      "input": "cases/truncated-json/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "INVALID_JSON",
+            "path": "",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "4e3b8e81fd29b70d81da78326eec071adf27b0012a4d8a412b8c5829bf7a1857"
+    },
+    {
+      "id": "html-error-response",
+      "input": "cases/html-error-response/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "INVALID_JSON",
+            "path": "",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "f5a23165435efecc4c7e644fc2a7fb63f0321f2b8208d749843154845d586d7f"
+    },
+    {
+      "id": "root-array",
+      "input": "cases/root-array/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "INVALID_ROOT",
+            "path": "",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "id": "root-null",
+      "input": "cases/root-null/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "INVALID_ROOT",
+            "path": "",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "id": "duplicate-json-key",
+      "input": "cases/duplicate-json-key/input.json",
+      "origin": "synthetic",
+      "category": "invalid",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "DUPLICATE_JSON_KEY",
+            "path": "",
+            "severity": "error",
+            "scope": "document"
+          }
+        ],
+        "assertions": [],
+        "networkDuringPureParse": []
+      },
+      "notes": "Duplicate-key detection requires raw JSON tokenisation; ordinary JSON.parse loses that evidence.",
+      "sha256": "c753a8528de6a4ea9f2393972eb658f26bcd68a0dba66bd3f2c9137be9bc1f2c"
+    },
+    {
+      "id": "v3-large-2000-canvases",
+      "input": "cases/v3-large-2000-canvases/input.json",
+      "origin": "synthetic",
+      "category": "stress",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 2000,
+        "diagnostics": [],
+        "assertions": [
+          "Preserve all 2000 canvas positions and IDs; no network during parse.",
+          "Measure elapsed time and memory, but do not impose machine-dependent timing thresholds."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "",
+      "sha256": "e4476dc9f8bd4c75563361f6655e0bddf6a6b971513d26bd79bff92af5ea7466"
+    },
+    {
+      "id": "official-v2",
+      "input": "sources/official-v2.json",
+      "origin": "published-snapshot",
+      "category": "reference",
+      "sha256": "cd09368ebb781bf3203de28c0e318b5797e775a528abb65a13fa0e5e56b2eeed",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain source IDs, ordering, metadata and content semantics."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "Publisher example, not independently certified by a full IIIF validator. Linked media are not downloaded."
+    },
+    {
+      "id": "official-v3-simple",
+      "input": "sources/official-v3-simple.json",
+      "origin": "published-snapshot",
+      "category": "reference",
+      "sha256": "b6c3782902fae62557feee552e1398fb7fd3fff54738e26b5124ccc6e3057b20",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain source IDs, ordering, metadata and content semantics."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "Publisher example, not independently certified by a full IIIF validator. Linked media are not downloaded."
+    },
+    {
+      "id": "official-v3-service",
+      "input": "sources/official-v3-service.json",
+      "origin": "published-snapshot",
+      "category": "reference",
+      "sha256": "039187cffc62ba80729beb03174debe3917a1176889a166556ebf4ece74d926b",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain source IDs, ordering, metadata and content semantics."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "Publisher example, not independently certified by a full IIIF validator. Linked media are not downloaded."
+    },
+    {
+      "id": "official-v3-choice",
+      "input": "sources/official-v3-choice.json",
+      "origin": "published-snapshot",
+      "category": "reference",
+      "sha256": "10b31001c934d3214cd78cd84b8da6cb5c0a05ca324af16d56a8eb6e7bc8d0e5",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain source IDs, ordering, metadata and content semantics."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "Publisher example, not independently certified by a full IIIF validator. Linked media are not downloaded."
+    },
+    {
+      "id": "official-v3-dimensions",
+      "input": "sources/official-v3-dimensions.json",
+      "origin": "published-snapshot",
+      "category": "reference",
+      "sha256": "f36c892c4f938fab37adecd458e1e93f0389407e0361bf09398323339b27901e",
+      "options": {
+        "mode": "compatibility",
+        "resolveExternal": false
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "assertions": [
+          "Retain source IDs, ordering, metadata and content semantics."
+        ],
+        "networkDuringPureParse": []
+      },
+      "notes": "Publisher example, not independently certified by a full IIIF validator. Linked media are not downloaded."
+    }
+  ]
+}

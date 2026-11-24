@@ -47,6 +47,17 @@ In headers and footers, use `{{> project-link iri="..." label="..."}}` for
 project pages. Visitors open the page itself. Signed-in users open it as a
 frame in the workspace, so work in other frames stays open.
 
+Add `page=true` for pages that should not open as a frame, such as the About
+pages. Signed-in users then get the page in a new browser tab: the dashboard
+does not keep its frames when you leave it, so the workspace tab is the way
+back.
+
+## Images for anonymous visitors
+
+Images are served through the platform's proxy, which needs a `proxy:<id>`
+permission per proxy. To show them to anonymous visitors, give the guest role
+the image proxies only, for example `proxy:iiif-server, proxy:IIIF`.
+
 ## The workspace and anonymous visitors
 
 The Workspace link and the start page both depend on the permission to view

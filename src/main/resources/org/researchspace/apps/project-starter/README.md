@@ -29,6 +29,7 @@ keeping their names. The structural partials (`project-header`,
 | `project-brand-name.hbs` | Name, subtitle, logo |
 | `project-nav.hbs` | Main navigation |
 | `project-help.hbs` | Help menu |
+| `project-account.hbs` | Sign in, or the signed-in user's menu (default: `mp-nav-account`) |
 | `project-strip.hbs` | Optional strip below the header, such as an access notice (empty by default) |
 | `project-footer-links.hbs` | Footer links |
 

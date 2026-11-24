@@ -76,12 +76,16 @@ export interface DragAndDropInputProps extends MultipleValuesProps {
    */
   placeholderItemTemplate?: string;
 
+  /** Optional non-interactive empty state for a readonly input. */
+  readonlyEmptyMessage?: string;
+
   /**
    * Template for value item card.
    *
    * Available variables:
    *  * iri - iri string of the current value
    *  * inputId - current input id, can be used to trigger events on the input
+   *  * readonly - whether values cannot be removed from this input
    */
   itemTemplate?: string
 
@@ -147,7 +151,7 @@ export class DragAndDropInput extends MultipleValuesInput<DragAndDropInputProps,
     itemTemplate: `
       {{> rsp:ResourceCard  iri=iri
                             viewId=inputId inputId=inputId
-                            dragAndDropInputCard=true cardLayout=cardLayout
+                            dragAndDropInputCard=true cardLayout=cardLayout readonly=readonly
       }}
     `
   }
@@ -265,6 +269,11 @@ export class DragAndDropInput extends MultipleValuesInput<DragAndDropInputProps,
   }
 
   private renderItems(canCreateNew: boolean, cardLayout?: string) {
+    if (this.props.readonly && this.props.readonlyEmptyMessage &&
+        this.props.values.every(v => FieldValue.isEmpty(v))) {
+      return <div role="status">{this.props.readonlyEmptyMessage}</div>;
+    }
+
     const className =
       this.props.renderHeader === false ?
       `${styles.itemArea} ${styles['itemArea--no-header']}` : styles.itemArea ;
@@ -288,7 +297,23 @@ export class DragAndDropInput extends MultipleValuesInput<DragAndDropInputProps,
                     <TemplateItem
                       template={{
                         source: this.props.itemTemplate,
-                        options: { iri: v.value.value, inputId: this.state.id, cardLayout }
+                        options: {
+                          iri: v.value.value, inputId: this.state.id, cardLayout,
+                          readonly: !!this.props.readonly,
+                          // The captured template context belongs to the enclosing
+                          // form, not this selected value. Nulls deliberately shadow
+                          // its card metadata so ResourceCard resolves the asset's
+                          // own type, renderer and actions (including fallback cards).
+                          // An item template can still pass explicit overrides.
+                          resourceConfig: null,
+                          resourceOntologyClass: null,
+                          resourceLabel: null,
+                          resourceIcon: null,
+                          resourceDescription: null,
+                          resourceFormIRI: null,
+                          resourceVisualisationTemplate: null,
+                          resourceVisualisationTemplateIRI: null,
+                        }
                       }}
                     />
                   </div>
@@ -359,6 +384,8 @@ export class DragAndDropInput extends MultipleValuesInput<DragAndDropInputProps,
   }
 
   private onRemoveItem = (iriString: string) => {
+    if (this.props.readonly) return;
+
     const iri = Rdf.iri(iriString);
     const itemIndex =
       this.props.values.findIndex(

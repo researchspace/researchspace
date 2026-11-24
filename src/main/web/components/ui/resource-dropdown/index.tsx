@@ -1,29 +1,49 @@
 import * as React from 'react';
 import { findDOMNode } from 'react-dom';
 import { Dropdown } from 'react-bootstrap';
+import { Component, TemplateContext } from 'platform/api/components';
+import { CapturedContext } from 'platform/api/services/template';
+import { ModuleRegistry } from 'platform/api/module-loader';
 import Icon from '../../ui/icon/Icon';
-import { FormMenuOverlay } from './FormMenuOverlay';
+import { DropdownOverlay, preserveOpeningScroll } from '../dropdown/DropdownOverlay';
 
 interface State {
   customDropdownOpen: boolean;
   dropdownOpen: boolean;
-  customDropdownTemplate?: any;
+  /** Menu rendered from `menuTemplate` on the first open. */
+  menu?: React.ReactElement<any> | React.ReactElement<any>[];
+  menuContext?: CapturedContext;
 }
 
 interface Props {
   id: string;
   className?: string;
   toggleClassName?: string;
+  /**
+   * Menu markup as a template reference (usually `{{> menu}}` with a
+   * `<template id='menu'>` child) instead of inline children.
+   *
+   * Inline children are rendered by the surrounding template and parsed into
+   * React elements for every row, card or knowledge-map node even though the
+   * menu stays unmounted until it is first opened. A template child is kept
+   * as source and is rendered only on the first open, which keeps large action
+   * menus (rsp:ResourceDropdownActions) off the cost of listing resources.
+   *
+   * @example
+   * <rs-resource-dropdown id='...' menu-template='{{> menu}}'>
+   *   <template id='menu'>{{> rsp:ResourceDropdownActions iri=iri.value ...}}</template>
+   * </rs-resource-dropdown>
+   */
+  menuTemplate?: string;
 }
 
-export class ResourceDropdown extends React.Component<Props, State> {
+export class ResourceDropdown extends Component<Props, State> {
   private menuOpen = false;
   private positionFrame: number | undefined;
   private resizeObserver: ResizeObserver | undefined;
   private contentObserver: MutationObserver | undefined;
-  private formMenu: HTMLElement | undefined;
-  private formOverlay: FormMenuOverlay | undefined;
-  private openingScroll: Array<{ element: HTMLElement; left: number; top: number }> = [];
+  private overlay: DropdownOverlay | undefined;
+  private restoreOpeningScroll: (() => void) | undefined;
 
   constructor(props: Props, context: any) {
     super(props, context);
@@ -34,19 +54,24 @@ export class ResourceDropdown extends React.Component<Props, State> {
   onToggle(open: boolean) {
     this.menuOpen = open;
     this.stopPositioning();
-    this.openingScroll = [];
     const root = findDOMNode(this) as HTMLElement;
-    if (open && root && root.closest('.DragAndDropInput--holder')) {
-      for (let element = root; element; element = element.parentElement) {
-        this.openingScroll.push({ element, left: element.scrollLeft, top: element.scrollTop });
-      }
-    }
+    this.restoreOpeningScroll = open && root && this.needsMenuOverlay(root) ? preserveOpeningScroll(root) : undefined;
     // Keep lazy menu contents mounted, but close when their trigger scrolls away.
     this.setState({ customDropdownOpen: this.state.customDropdownOpen || open, dropdownOpen: open },
       () => { if (open) this.startPositioning(); });
   }
 
-  componentDidUpdate() {
+  componentDidUpdate(prevProps: Props) {
+    if (prevProps.id !== this.props.id || prevProps.menuTemplate !== this.props.menuTemplate) {
+      // a reused instance now stands for another resource or menu: the
+      // rendered menu belongs to the previous one
+      this.rendering = false;
+      this.setState({ menu: undefined, menuContext: undefined });
+      return;
+    }
+    if (this.props.menuTemplate && this.state.customDropdownOpen && !this.state.menu && !this.rendering) {
+      this.renderMenuTemplate();
+    }
     if (this.menuOpen) this.schedulePosition();
   }
 
@@ -57,17 +82,17 @@ export class ResourceDropdown extends React.Component<Props, State> {
 
   private startPositioning = () => {
     if (!this.menuOpen) return;
-    // Bootstrap 0.33 focuses the first item in its child commit, before our
-    // opening callback can promote the menu. Undo only that opening scroll,
-    // synchronously before paint; retain focus on the now-floating menu item.
-    this.openingScroll.forEach(({ element, left, top }) => {
-      element.scrollLeft = left;
-      element.scrollTop = top;
-    });
-    this.openingScroll = [];
+    if (this.restoreOpeningScroll) this.restoreOpeningScroll();
+    this.restoreOpeningScroll = undefined;
     const root = findDOMNode(this) as HTMLElement;
     const menu = root && root.querySelector<HTMLElement>('.resource-actions__dropdown-menu');
     if (!root || (menu && menu.classList.contains('resource-card__dropdown-km'))) return;
+    if (this.needsMenuOverlay(root)) {
+      this.overlay = new DropdownOverlay(root, () => this.onToggle(false),
+        { align: 'end', gap: 4, maxHeight: 'viewport' }, '.resource-actions__dropdown-menu');
+      this.overlay.position();
+      return;
+    }
     window.addEventListener('resize', this.schedulePosition);
     window.addEventListener('scroll', this.schedulePosition, true);
     if (window.visualViewport) {
@@ -100,59 +125,8 @@ export class ResourceDropdown extends React.Component<Props, State> {
     if (this.contentObserver) this.contentObserver.disconnect();
     this.resizeObserver = undefined;
     this.contentObserver = undefined;
-    this.releaseFormMenu();
-  };
-
-  private releaseFormMenu() {
-    if (this.formMenu) {
-      this.formMenu.removeEventListener('click', this.onFormMenuClick);
-      this.formMenu.removeEventListener('keydown', this.onFormMenuKeyDown, true);
-    }
-    if (this.formOverlay) this.formOverlay.dispose();
-    this.formOverlay = undefined;
-    this.formMenu = undefined;
-  }
-
-  private closeFormMenuAfterEvent(menu: HTMLElement) {
-    // Wrapper actions (for example mp-overlay-dialog) do not forward Bootstrap's
-    // onSelect. Let their own React handler run before dismissing the overlay.
-    Promise.resolve().then(() => {
-      if (this.menuOpen && this.formMenu === menu) this.onToggle(false);
-    });
-  }
-
-  private onFormMenuClick = (event: MouseEvent) => {
-    const target = event.target as Element;
-    const item = target.closest('[role="menuitem"]');
-    if (item && !item.closest('.disabled, [aria-disabled="true"]')) {
-      this.closeFormMenuAfterEvent(this.formMenu);
-    }
-  };
-
-  private onFormMenuKeyDown = (event: KeyboardEvent) => {
-    const menu = this.formMenu;
-    if (event.key === 'Tab') {
-      this.closeFormMenuAfterEvent(menu);
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    if ((event.target as Element).closest('input, textarea, select, [contenteditable="true"]')) return;
-    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-      .filter(item => !item.closest('.disabled, [aria-disabled="true"]') && item.getClientRects().length);
-    if (!items.length) return;
-    // Capture once for both direct MenuItems and items inside action wrappers;
-    // those wrappers do not forward Bootstrap's injected onKeyDown either.
-    event.preventDefault();
-    event.stopPropagation();
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    const next = event.key === 'ArrowDown' ? (index + 1) % items.length
-      : (index <= 0 ? items.length - 1 : index - 1);
-    const item = items[next];
-    item.focus({ preventScroll: true });
-    const bounds = menu.getBoundingClientRect();
-    const rect = item.getBoundingClientRect();
-    if (rect.top < bounds.top) menu.scrollTop -= bounds.top - rect.top;
-    else if (rect.bottom > bounds.bottom) menu.scrollTop += rect.bottom - bounds.bottom;
+    if (this.overlay) this.overlay.dispose();
+    this.overlay = undefined;
   };
 
   private schedulePosition = () => {
@@ -169,22 +143,8 @@ export class ResourceDropdown extends React.Component<Props, State> {
     const menu = root && root.querySelector<HTMLElement>('.resource-actions__dropdown-menu');
     // Knowledge-map flyouts use their own placement and transformed canvas.
     if (!root || !menu || menu.classList.contains('resource-card__dropdown-km')) return;
-    if (root.closest('.DragAndDropInput--holder')) {
-      if (this.formMenu !== menu) {
-        this.releaseFormMenu();
-        this.formMenu = menu;
-        this.formOverlay = new FormMenuOverlay(menu);
-        menu.addEventListener('click', this.onFormMenuClick);
-        menu.addEventListener('keydown', this.onFormMenuKeyDown, true);
-        if (this.resizeObserver) this.resizeObserver.observe(menu);
-      }
-      const trigger = root.querySelector<HTMLElement>('.dropdown-toggle');
-      if (trigger && !this.formOverlay.position(trigger)) {
-        // Do not let Bootstrap focus an off-screen trigger and scroll back to it.
-        const focused = document.activeElement as HTMLElement;
-        if (focused && menu.contains(focused)) focused.blur();
-        this.onToggle(false);
-      }
+    if (this.overlay) {
+      this.overlay.position();
       return;
     }
     if (!menu.offsetParent) return;
@@ -216,25 +176,74 @@ export class ResourceDropdown extends React.Component<Props, State> {
     menu.style.left = `${(targetLeft - parentRect.left) / scale - parent.clientLeft + parent.scrollLeft}px`;
   }
 
+  private needsMenuOverlay(root: HTMLElement): boolean {
+    // All ordinary resource menus share toggle-based placement, including
+    // clipboard set/KM entries and cards inside scrollable semantic tables.
+    // Actual knowledge-map canvas menus retain their existing handling.
+    return !root.closest('.reactodia-workspace .reactodia-canvas, .reactodia-exported-canvas');
+  }
+
   shouldComponentUpdate(nextProps: React.PropsWithChildren<Props>, nextState: State) {
     return (
       nextProps.id !== this.props.id ||
+      nextProps.menuTemplate !== this.props.menuTemplate ||
       nextProps.className !== this.props.className ||
       nextProps.toggleClassName !== this.props.toggleClassName ||
       nextProps.children !== this.props.children ||
       nextState.dropdownOpen !== this.state.dropdownOpen ||
-      nextState.customDropdownOpen !== this.state.customDropdownOpen
+      nextState.customDropdownOpen !== this.state.customDropdownOpen ||
+      nextState.menu !== this.state.menu
     );
   }
 
+  getChildContext() {
+    // components inside a menu rendered from `menuTemplate` see the data
+    // context the template was rendered with (row bindings, card options)
+    const base = super.getChildContext();
+    return this.state.menuContext ? { ...base, templateDataContext: this.state.menuContext } : base;
+  }
+
+  private rendering = false;
+
+  /**
+   * Compile and parse the menu template once, on the first open. The result
+   * is the <bs-dropdown-menu> element itself, so react-bootstrap still finds
+   * its menu child by role.
+   */
+  private renderMenuTemplate() {
+    this.rendering = true;
+    const context = this.context as TemplateContext;
+    const capturer = CapturedContext.inheritAndCapture(context.templateDataContext);
+    this.appliedTemplateScope
+      .compile(this.props.menuTemplate)
+      .then(template => template({}, { capturer, parentContext: context.templateDataContext }))
+      .then(html => ModuleRegistry.parseHtmlToReact(html))
+      .then(menu => {
+        this.rendering = false;
+        this.setState({ menu, menuContext: capturer.getResult() }, () => this.schedulePosition());
+      })
+      .catch(error => {
+        this.rendering = false;
+        console.error('Failed to render resource dropdown menu template', error);
+      });
+  }
+
+  private renderMenu() {
+    if (!this.state.customDropdownOpen) return <Dropdown.Menu />;
+    if (this.props.menuTemplate) {
+      return this.state.menu || <Dropdown.Menu />;
+    }
+    return this.props.children;
+  }
+
   render() {
-    const { id, className, toggleClassName, children } = this.props;
+    const { id, className, toggleClassName } = this.props;
     return (
       <Dropdown id={id} className={className} pullRight open={this.state.dropdownOpen} onToggle={this.onToggle}>
         <Dropdown.Toggle className={toggleClassName} aria-label='Resource actions'>
           <Icon iconType='rounded' iconName='more_vert' symbol />
         </Dropdown.Toggle>
-        {this.state.customDropdownOpen ? children : <Dropdown.Menu />}
+        {this.renderMenu()}
       </Dropdown>
     );
   }

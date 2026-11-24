@@ -1,0 +1,29 @@
+{{!--
+  Main navigation. Override in the custom app.
+  The Workspace link shows only to users who may view the Thinking Frames page;
+  the same permission makes the server refuse the page to everyone else.
+--}}
+<ul class="rs-project-links">
+  <li>
+    <mp-anonymous-hidden alt='<semantic-link iri="http://www.researchspace.org/resource/SearchContent">Explore</semantic-link>'>
+      <semantic-link iri="http://www.researchspace.org/resource/ThinkingFrames"
+                     urlqueryparam-view="simple-search">Explore</semantic-link>
+    </mp-anonymous-hidden>
+  </li>
+  <li>
+    <rs-dropdown id="rs-project-about">
+      <bs-dropdown-toggle>About</bs-dropdown-toggle>
+      <bs-dropdown-menu>
+        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectAbout" label="The project"}}</li>
+        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectCredits" label="Team and credits"}}</li>
+        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectAccess" label="Access"}}</li>
+      </bs-dropdown-menu>
+    </rs-dropdown>
+  </li>
+  <mp-has-permission permission="pages:view:<http://www.researchspace.org/resource/ThinkingFrames>">
+    <li>
+      <semantic-link iri="http://www.researchspace.org/resource/ThinkingFrames"
+                     urlqueryparam-view="dashboard">Workspace</semantic-link>
+    </li>
+  </mp-has-permission>
+</ul>

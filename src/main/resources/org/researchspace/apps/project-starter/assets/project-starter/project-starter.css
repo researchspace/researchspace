@@ -1,0 +1,165 @@
+/**
+ * Copyright (c) 2026 ResearchSpace contributors.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/* Starter header and footer. Colours and fonts come from the ResearchSpace
+   theme; a custom app can override the --rs-project-* variables below in its
+   own stylesheet. Needs enableHeaderFooterLayout=true in ui.prop. */
+
+.rs-project-header,
+.rs-project-footer {
+  --rs-project-accent: var(--rs-color-action, #306eb0);
+  --rs-project-text: var(--rs-color-text, #29353d);
+  --rs-project-muted: var(--rs-color-text-muted, #5c6670);
+  --rs-project-surface: var(--rs-color-surface, #fff);
+  --rs-project-subtle: var(--rs-color-surface-subtle, #eef2ef);
+  --rs-project-border: var(--rs-color-border, #d9ddd9);
+  font-family: var(--rs-font-family-body, sans-serif);
+  color: var(--rs-project-text);
+  background: var(--rs-project-surface);
+}
+
+.rs-project-header a,
+.rs-project-footer a,
+.rs-project-header .dropdown-toggle {
+  color: inherit;
+}
+
+.rs-project-header a:focus-visible,
+.rs-project-footer a:focus-visible,
+.rs-project-header .dropdown-toggle:focus-visible {
+  outline: 2px solid var(--rs-color-focus, var(--rs-project-accent));
+  outline-offset: 2px;
+}
+
+.rs-project-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Dropdown toggles read as navigation links, not buttons. */
+.rs-project-header .dropdown-toggle {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+}
+
+/* Header */
+.rs-project-header {
+  border-bottom: 1px solid var(--rs-project-border);
+}
+
+.rs-project-skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.rs-project-skip:focus {
+  left: 16px;
+  top: 8px;
+  z-index: 1;
+  padding: 8px 12px;
+  background: var(--rs-project-surface);
+}
+
+.rs-project-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding: 16px 24px;
+}
+
+.rs-project-brand a {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+}
+
+.rs-project-brand__name {
+  font: 500 var(--rs-font-size-headline, 24px)/1.2 var(--rs-font-family-brand, Georgia, serif);
+}
+
+.rs-project-brand__subtitle {
+  color: var(--rs-project-muted);
+  font-size: var(--rs-font-size-sm, 12px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rs-project-nav {
+  flex: 1;
+  font-size: var(--rs-font-size-lg, 16px);
+}
+
+.rs-project-utilities {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-left: auto;
+}
+
+.rs-project-account {
+  margin: 0;
+}
+
+.rs-project-account > li > a {
+  padding: 6px 14px;
+  border: 1px solid var(--rs-project-border);
+  border-radius: 4px;
+}
+
+.rs-project-strip {
+  padding: 8px 24px;
+  border-top: 1px solid var(--rs-project-border);
+  background: var(--rs-project-subtle);
+  color: var(--rs-project-muted);
+}
+
+/* Footer */
+.rs-project-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--rs-project-border);
+}
+
+.rs-project-footer__powered {
+  color: var(--rs-project-muted);
+}
+
+/* In the workspace, keep the header to one compact row. */
+.rs-app-layout--frames .rs-project-header__row {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.rs-app-layout--frames .rs-project-brand__subtitle,
+.rs-app-layout--frames .rs-project-strip {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .rs-project-header__row,
+  .rs-project-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .rs-project-nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

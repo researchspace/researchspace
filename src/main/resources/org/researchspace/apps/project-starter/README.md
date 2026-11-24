@@ -1,0 +1,66 @@
+# Project starter
+
+Building blocks for a project's public face: a header, a footer, a start page
+and placeholder information pages. The app is registered before `default`, so
+it only adds files under its own names and changes nothing until a custom app
+switches it on.
+
+## Switching it on in a custom app
+
+| File in the custom app | Content |
+| --- | --- |
+| `config/ui.prop` | `enableHeaderFooterLayout = true` |
+| `config/global.prop` | `homePage = rsp:ProjectStart` |
+| `config/page-layout/header.hbs` | `{{> project-header}}` |
+| `config/page-layout/footer.hbs` | `{{> project-footer}}` |
+| `config/page-layout/html-head.hbs` | `<title>{{deploymentTitle}}</title>` followed by `{{> project-head}}` |
+
+`enableHeaderFooterLayout` places the header and footer around the page and
+lets Thinking Frames fill the space between them.
+
+## Making it your own
+
+Override the content partials in the custom app's `config/page-layout/`,
+keeping their names. The structural partials (`project-header`,
+`project-footer`, `project-brand`, `project-link`) do not need changes.
+
+| Partial | Content |
+| --- | --- |
+| `project-brand-name.hbs` | Name, subtitle, logo |
+| `project-nav.hbs` | Main navigation |
+| `project-help.hbs` | Help menu |
+| `project-strip.hbs` | Optional strip below the header, such as an access notice (empty by default) |
+| `project-footer-links.hbs` | Footer links |
+
+Override the templates (`rsp:ProjectLanding`, `rsp:ProjectAbout`, ...) the same
+way, in the custom app's `data/templates/`. Override the `--rs-project-*` CSS
+variables in your own stylesheet to change colours.
+
+Page-layout files are rendered on the server without the ResearchSpace
+template helpers. Use components for anything that depends on the user:
+`mp-anonymous-hidden`, `mp-has-permission`, `mp-nav-account`.
+
+## Links
+
+In headers and footers, use `{{> project-link iri="..." label="..."}}` for
+project pages. Visitors open the page itself. Signed-in users open it as a
+frame in the workspace, so work in other frames stays open.
+
+## The workspace and anonymous visitors
+
+The Workspace link and the start page both depend on the permission to view
+Thinking Frames: `pages:view:<http://www.researchspace.org/resource/ThinkingFrames>`.
+Users who have it start in the workspace; everyone else gets
+`rsp:ProjectLanding`.
+
+The default `guest` role in `shiro.ini`, used for anonymous access, can view
+every page outside `/admin/`, including Thinking Frames. To keep anonymous
+visitors out of the workspace, exclude it in the guest role's `pages:view`
+rule, for example:
+
+```
+pages:view:regex(<((?!(http://www.researchspace.org/resource/admin/|http://www.researchspace.org/resource/ThinkingFrames>)).)*>)
+```
+
+This also makes the server refuse the page, not only hide the link.
+`shiro.ini` belongs to each installation, so an app cannot ship this change.

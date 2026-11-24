@@ -110,11 +110,10 @@ let inFrame = false;
 let inFrameNavigationHandler: (iri: Rdf.Iri, props?: {}, repository?: string) => boolean;
 const frameNavigationListeners = new Set<(enabled: boolean) => void>();
 
-/** Observe the mounted frame workspace, independently of authentication or URL. */
-export function isFrameNavigationEnabled(): boolean {
-  return inFrame;
-}
-
+/**
+ * Calls back immediately with the current state, then whenever a dashboard
+ * mounts or unmounts. Returns an unsubscribe function.
+ */
 export function listenToFrameNavigation(callback: (enabled: boolean) => void): () => void {
   frameNavigationListeners.add(callback);
   callback(inFrame);

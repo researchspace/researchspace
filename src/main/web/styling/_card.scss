@@ -33,6 +33,13 @@
 
 $compact-resource-card-height: 42px;
 
+// Card footer holds the type row plus two title lines; the media area gives
+// up the difference so the card keeps its overall height (135 + 50 before).
+$resource-card-footer-height: 64px;
+$resource-card-media-height: 185px - $resource-card-footer-height;
+$resource-card-small-footer-height: 60px;
+$resource-card-small-media-height: 147px - $resource-card-small-footer-height;
+
 @mixin compact-resource-card {
     height: $compact-resource-card-height;
     border: 1.5px solid var(--rs-card-border, var(--rs-color-border, #{$color-border}));
@@ -47,6 +54,20 @@ $compact-resource-card-height: 42px;
     line-height: 1.2;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+// Card titles wrap and stop after --rs-card-title-lines lines (default 2) with
+// an ellipsis. Applied to the text-bearing element (mp-label renders a span),
+// because a clamp on a wrapper with block children shows no ellipsis.
+@mixin resource-card-title-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--rs-card-title-lines, 2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .set-management--list-view .resource-card:not(.resource-card--layout),
@@ -103,6 +124,12 @@ $compact-resource-card-height: 42px;
     @include compact-resource-card-label;
 }
 
+// compact list cards keep a one-line title
+.set-management--list-view .resource-card:not(.resource-card--layout) .resource-card__footer .resource-card__footer-title .text-link {
+    display: inline;
+    white-space: nowrap;
+}
+
 .card {
     position: relative;
     display: -webkit-box;
@@ -152,23 +179,24 @@ $compact-resource-card-height: 42px;
     &.resource-card-small {
 
         .resource-card__media-container {
-            height: 100px;
-            min-height: 100px;
-            max-height: 100px;
+            height: $resource-card-small-media-height;
+            min-height: $resource-card-small-media-height;
+            max-height: $resource-card-small-media-height;
 
             & .image-thumbnail {
 
-                min-height: 100px;
+                min-height: $resource-card-small-media-height;
             }
 
-            .resource-card__thumbnail {
-                min-height: 100px;
+            .resource-card__thumbnail,
+            .resource-card__icon-container {
+                min-height: $resource-card-small-media-height;
             }
         }
 
         .resource-card__footer {
 
-            height: 47px;
+            height: $resource-card-small-footer-height;
             gap: 2px;
 
             .resource-card__footer-type {
@@ -307,9 +335,9 @@ $compact-resource-card-height: 42px;
 
     .resource-card__media-container {
 
-        height: 135px;
-        min-height: 135px;
-        max-height:135px;
+        height: $resource-card-media-height;
+        min-height: $resource-card-media-height;
+        max-height: $resource-card-media-height;
         width: 100%;
         border-bottom: 1px solid var(--rs-card-border, var(--rs-color-border, #{$color-border}));
         background-color: var(--rs-card-media-surface, #{$color-light});
@@ -319,7 +347,7 @@ $compact-resource-card-height: 42px;
 
         &.resource-card__media-container-autosize {
 
-            height:calc(100% - 50px);
+            height: calc(100% - #{$resource-card-footer-height});
             min-height: unset;
             max-height: unset;
 
@@ -344,12 +372,12 @@ $compact-resource-card-height: 42px;
         width: 100%;
         object-fit: cover;
         object-position: 50% 0%;
-        min-height: 135px;
+        min-height: $resource-card-media-height;
     }
 
     .resource-card__icon-container {
 
-        min-height: 135px;
+        min-height: $resource-card-media-height;
         display: flex;
         flex-direction: column;
         gap: 15px;
@@ -375,15 +403,18 @@ $compact-resource-card-height: 42px;
 
     .resource-card__footer {
 
-        height: 50px;
+        // always room for the type row and two title lines, top-aligned so
+        // titles line up across a row of cards
+        height: $resource-card-footer-height;
+        flex: none;
         width: 100%;
-        padding: 0 10px;
+        padding: 7px 10px 6px;
         overflow: hidden;
 
         display: flex;
         flex-direction: column;
         gap: 3px;
-        justify-content: center;
+        justify-content: flex-start;
         line-height: 1.2;
 
         position: relative;
@@ -403,8 +434,14 @@ $compact-resource-card-height: 42px;
 
         .resource-card__footer-title {
             font-size: $font-size-small;
+            // the wrapper no longer clamps to one line; the text inside does
+            display: block;
+            -webkit-line-clamp: unset;
+            overflow: hidden;
+            word-break: normal;
 
             .text-link {
+                @include resource-card-title-clamp;
                 color: var(--rs-card-text, var(--rs-color-text-secondary, #{$color-secondary}));
             }
         }
@@ -1325,13 +1362,16 @@ $card-deck-margin: $card-group-margin !default;
       left: 0;
       height: 100% !important;
       width: 100% !important;
+      display: flex;
+      flex-direction: column;
     }
 
-    /* let the media area absorb the extra vertical space when the card
-       grows (mirrors .resource-card__media-container-autosize) */
+    /* let the media area take whatever height the footer leaves, so the
+       footer can grow when the title wraps to a second line */
     .reactodia-overlaid-element > div .resource-card .resource-card__media-container {
-      height: calc(100% - 50px);
-      min-height: unset;
+      flex: 1 1 0;
+      height: auto;
+      min-height: 0;
       max-height: unset;
 
       .image-thumbnail,
@@ -1469,6 +1509,10 @@ $card-deck-margin: $card-group-margin !default;
         .resource-card__footer-title .text-link {
             white-space: normal;
             overflow-wrap: anywhere;
+        }
+
+        .resource-card__footer-title .text-link {
+            @include resource-card-title-clamp;
         }
     }
 

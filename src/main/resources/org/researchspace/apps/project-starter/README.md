@@ -14,9 +14,30 @@ switches it on.
 | `config/page-layout/header.hbs` | `{{> project-header}}` |
 | `config/page-layout/footer.hbs` | `{{> project-footer}}` |
 | `config/page-layout/html-head.hbs` | `<title>{{deploymentTitle}}</title>` followed by `{{> project-head}}` |
+| `data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FStart.html` | `[[> rsp:ProjectHome]]` |
 
 `enableHeaderFooterLayout` places the header and footer around the page and
 lets Thinking Frames fill the space between them.
+
+## The home page
+
+`rsp:ProjectHome` introduces the project: a short statement, a button to
+explore the collections, and three ways in (the project, getting started, the
+workspace). It serves both audiences:
+
+- **In the workspace**, it is the Home frame. Thinking Frames opens its first
+  frame and every new frame with the `dashboard` view (`initial-view`,
+  `default-view-id`), and that view renders `rsp:Start`. Overriding `rsp:Start`
+  in the custom app, as in the table above, changes Home without copying
+  Thinking Frames. This app cannot ship that override itself, because it is
+  registered before `default`, whose `rsp:Start` would win.
+- **For visitors**, `rsp:ProjectLanding` includes it.
+
+Its links open frames for signed-in users and plain pages for visitors. It uses
+the platform's existing styles only (help page layout, `btn-action`,
+`rs-doc_2columns`, `text-link-action`), so it follows the theme. Override
+`rsp:ProjectHome` in the custom app to change the wording, or to add an image
+the project may publish in the empty column of its first section.
 
 ## Making it your own
 
@@ -31,7 +52,8 @@ keeping their names. The structural partials (`project-header`,
 | `project-help.hbs` | Help menu |
 | `project-account.hbs` | Sign in, or the signed-in user's menu (default: `mp-nav-account`) |
 | `project-strip.hbs` | Optional strip below the header, such as an access notice (empty by default) |
-| `project-footer-links.hbs` | Footer links |
+| `project-footer-about.hbs` | Upper part of the footer, on public pages only: description, link groups, credits (empty it for none) |
+| `project-footer-links.hbs` | Footer links, in the compact row shown everywhere |
 
 Override the templates (`rsp:ProjectLanding`, `rsp:ProjectAbout`, ...) the same
 way, in the custom app's `data/templates/`. Override the `--rs-project-*` CSS

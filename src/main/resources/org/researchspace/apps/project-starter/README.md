@@ -48,7 +48,8 @@ keeping their names. The structural partials (`project-header`,
 | Partial | Content |
 | --- | --- |
 | `project-brand-name.hbs` | Name, subtitle, logo |
-| `project-nav.hbs` | Main navigation |
+| `project-about.hbs` | The project menu, next to the brand (About, Team and credits, Access) |
+| `project-nav.hbs` | Main navigation, at the right: search and the workspace |
 | `project-help.hbs` | Help menu |
 | `project-account.hbs` | Sign in, or the signed-in user's menu (default: `mp-nav-account`) |
 | `project-strip.hbs` | Optional strip below the header, such as an access notice (empty by default) |
@@ -58,6 +59,11 @@ keeping their names. The structural partials (`project-header`,
 Override the templates (`rsp:ProjectLanding`, `rsp:ProjectAbout`, ...) the same
 way, in the custom app's `data/templates/`. Override the `--rs-project-*` CSS
 variables in your own stylesheet to change colours.
+
+The header adapts to the screen. Up to 1500px wide, the labels marked
+`class="rs-project-label"` in the utilities (Help, a settings link, the user
+name) show as icons only. Up to 1280px, everything after the brand folds into a
+panel behind a Menu button, with one item per line and menus opening in place.
 
 Page-layout files are rendered on the server without the ResearchSpace
 template helpers. Use components for anything that depends on the user:

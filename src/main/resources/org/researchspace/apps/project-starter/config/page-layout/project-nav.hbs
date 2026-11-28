@@ -1,29 +1,19 @@
 {{!--
-  Main navigation. Override in the custom app.
+  Main navigation, at the right of the header (the project menu sits next to the brand: project-about.hbs). Override in the custom app.
   The Workspace link shows only to users who may view the Thinking Frames page;
   the same permission makes the server refuse the page to everyone else.
 --}}
 <ul class="rs-project-links">
   <li>
-    <mp-anonymous-hidden alt='<semantic-link iri="http://www.researchspace.org/resource/SearchContent">Explore</semantic-link>'>
+    <mp-anonymous-hidden alt='<semantic-link iri="http://www.researchspace.org/resource/SearchContent"><rs-icon icon-type="rounded" icon-name="search" symbol="true"></rs-icon> <span>Explore</span></semantic-link>'>
       <semantic-link iri="http://www.researchspace.org/resource/ThinkingFrames"
-                     urlqueryparam-view="simple-search">Explore</semantic-link>
+                     urlqueryparam-view="simple-search"><rs-icon icon-type="rounded" icon-name="search" symbol="true"></rs-icon> <span>Explore</span></semantic-link>
     </mp-anonymous-hidden>
-  </li>
-  <li>
-    <rs-dropdown id="rs-project-about">
-      <bs-dropdown-toggle>About</bs-dropdown-toggle>
-      <bs-dropdown-menu>
-        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectAbout" label="The project" page=true}}</li>
-        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectCredits" label="Team and credits" page=true}}</li>
-        <li>{{> project-link iri="http://www.researchspace.org/resource/ProjectAccess" label="Access" page=true}}</li>
-      </bs-dropdown-menu>
-    </rs-dropdown>
   </li>
   <mp-has-permission permission="pages:view:<http://www.researchspace.org/resource/ThinkingFrames>">
     <li class="rs-project-nav__workspace">{{!-- marked as current in the workspace (project-starter.css) --}}
       <semantic-link iri="http://www.researchspace.org/resource/ThinkingFrames"
-                     urlqueryparam-view="dashboard">Workspace</semantic-link>
+                     urlqueryparam-view="dashboard"><rs-icon icon-type="rounded" icon-name="dashboard_customize" symbol="true"></rs-icon> <span>Workspace</span></semantic-link>
     </li>
   </mp-has-permission>
 </ul>

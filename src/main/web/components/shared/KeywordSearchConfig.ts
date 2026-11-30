@@ -85,22 +85,35 @@ export function textConfirmsToConfig(input: string, searchConfig: KeywordSearchC
  */
 const LUCENE_ESCAPE_REGEX = /([+\-&|!(){}\[\]^"~*?:\\])/g;
 
+/**
+ * Lucene's English stop words. The full-text index leaves them out, so a query
+ * term such as "of" or "A*" matches nothing and, with all terms required, the
+ * whole search returns nothing.
+ */
+const LUCENE_STOP_WORDS = new Set([
+  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'but', 'by', 'for', 'if', 'in', 'into', 'is', 'it',
+  'no', 'not', 'of', 'on', 'or', 'such', 'that', 'the', 'their', 'then', 'there', 'these',
+  'they', 'this', 'to', 'was', 'will', 'with',
+]);
+
 export function luceneTokenize(
   inputText: string, escape = true, tokenize = true, minTokenLength?: number
 ): string[] {
-  return inputText
+  const words = inputText
     .split(' ')
     .map((w) => w.trim()) // Trim whitespace
     .filter((w) => w.length > 0) // Filter empty strings
-    .filter((w) => minTokenLength === undefined || w.length >= minTokenLength) // Apply length filter only if specified
-    .map((w) => {
-      let processedWord = w;
-      if (escape) {
-        processedWord = processedWord.replace(LUCENE_ESCAPE_REGEX, '\\$1');
-      }
-      if (tokenize) {
-        processedWord += '*';
-      }
-      return processedWord;
-    });
+    .filter((w) => minTokenLength === undefined || w.length >= minTokenLength); // Apply length filter only if specified
+  // Drop stop words, unless the input has nothing else
+  const meaningful = tokenize ? words.filter((w) => !LUCENE_STOP_WORDS.has(w.toLowerCase())) : words;
+  return (meaningful.length > 0 ? meaningful : words).map((w) => {
+    let processedWord = w;
+    if (escape) {
+      processedWord = processedWord.replace(LUCENE_ESCAPE_REGEX, '\\$1');
+    }
+    if (tokenize) {
+      processedWord += '*';
+    }
+    return processedWord;
+  });
 }

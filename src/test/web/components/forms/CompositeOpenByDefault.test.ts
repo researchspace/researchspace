@@ -41,6 +41,14 @@ describe('semantic-form-composite-input open-by-default', () => {
     expect(Boolean(find('input[placeholder="Enter name"]')), host.textContent).to.equal(true);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
+  /** Waits (up to 2 s) until `count()` returns `expected`; fixed sleeps were too short on CI runners. */
+  async function waitForCount(count: () => number, expected: number) {
+    for (let i = 0; i < 200 && count() !== expected; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return count();
+  }
+  const streetInputs = () => findAll('input[placeholder="Enter street"]').length;
   beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); });
   afterEach(() => { unmountComponentAtNode(host); host.remove(); });
 
@@ -54,14 +62,13 @@ describe('semantic-form-composite-input open-by-default', () => {
   it('shows one empty instance with open-by-default and lets it be removed', async () => {
     render(h(FormFixture, { openByDefault: true }), host);
     await ready();
-    expect(findAll('input[placeholder="Enter street"]').length).to.equal(1);
+    expect(await waitForCount(streetInputs, 1)).to.equal(1);
     // a second instance is still added through the button, not opened automatically
     expect(find('.cardinality-support__add-value--another')).to.not.equal(null);
     // min-occurs is still 0, so the opened instance can be removed
     const remove = find('.cardinality-support__remove-value');
     expect(remove).to.not.equal(null);
     Simulate.click(remove);
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(findAll('input[placeholder="Enter street"]').length).to.equal(0);
+    expect(await waitForCount(streetInputs, 0)).to.equal(0);
   });
 });

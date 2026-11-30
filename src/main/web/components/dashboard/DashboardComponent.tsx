@@ -260,6 +260,9 @@ export class DashboardComponent extends Component<Props, State> {
 		      {
 		        "type": "border",
 		 	      "location": "right",
+            // the clipboard panel: never narrower than 240px when open
+            "size": 240,
+            "minSize": 240,
 			      "children": []
 		      },
 

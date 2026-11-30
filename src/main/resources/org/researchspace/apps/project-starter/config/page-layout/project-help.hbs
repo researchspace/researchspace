@@ -1,0 +1,19 @@
+{{!-- Help menu, in the style of the header's grid menus. Override in the custom app.
+     The editing guide shows to users who may edit (forms:ldp:*, as in Thinking Frames). --}}
+<bs-dropdown id="rs-project-help">
+  <bs-dropdown-toggle>
+    <rs-icon icon-type="rounded" icon-name="help" symbol="true"></rs-icon> <span class="rs-project-label">Help</span>
+  </bs-dropdown-toggle>
+  <bs-dropdown-menu>
+    <div class="dropdown-sectionTitle">Help and guides</div>
+    <div class="dropdown-grid-container">
+    {{> project-menu-item iri="http://www.researchspace.org/resource/ProjectGuide" label="Getting started" icon="flag" description="Find your way around and start exploring."}}
+    {{> project-menu-item iri="http://www.researchspace.org/resource/ProjectFramesGuide" label="Working with frames" icon="dashboard_customize" description="Keep resources, searches and guides side by side."}}
+    {{> project-menu-item iri="http://www.researchspace.org/resource/ProjectClipboardGuide" label="Using the clipboard" icon="content_paste" description="Collect resources and keep them within reach."}}
+    {{> project-menu-item iri="http://www.researchspace.org/resource/ProjectAccess" label="Access to resources" icon="lock_open" description="What you can see and use, and how to ask for more."}}
+    <mp-has-permission permission="forms:ldp:*">
+      {{> project-menu-item iri="http://www.researchspace.org/resource/ProjectEditingGuide" label="Editing resources" icon="edit_note" description="Create and update records with forms."}}
+    </mp-has-permission>
+    </div>
+  </bs-dropdown-menu>
+</bs-dropdown>

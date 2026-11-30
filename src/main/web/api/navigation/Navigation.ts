@@ -108,9 +108,22 @@ export function getCurrentUrl(): uri.URI {
  */
 let inFrame = false;
 let inFrameNavigationHandler: (iri: Rdf.Iri, props?: {}, repository?: string) => boolean;
+const frameNavigationListeners = new Set<(enabled: boolean) => void>();
+
+/**
+ * Calls back immediately with the current state, then whenever a dashboard
+ * mounts or unmounts. Returns an unsubscribe function.
+ */
+export function listenToFrameNavigation(callback: (enabled: boolean) => void): () => void {
+  frameNavigationListeners.add(callback);
+  callback(inFrame);
+  return () => { frameNavigationListeners.delete(callback); };
+}
+
 export function setFrameNavigation(enable: boolean, handler?: typeof inFrameNavigationHandler) {
   inFrame = enable;
   inFrameNavigationHandler = handler;
+  frameNavigationListeners.forEach((callback) => callback(enable));
 }
 
 /**

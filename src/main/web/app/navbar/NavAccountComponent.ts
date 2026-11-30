@@ -54,9 +54,9 @@ export class NavAccountComponentClass extends React.Component<{}, any> {
           MenuItem({ title: 'userPrincipal', disabled: true }, this.state.user.principal),
           // ),
           MenuItem({ divider: true }, ''),
-          MenuItem({ title: 'logout', href: '/logout' }, 'Logout')
+          MenuItem({ title: 'Sign out', href: '/logout' }, 'Sign out')
         )
-      : NavItem({ title: 'login', href: '/login' }, 'Login');
+      : NavItem({ title: 'Sign in', href: '/login' }, 'Sign in');
   }
 }
 

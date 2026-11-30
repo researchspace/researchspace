@@ -453,7 +453,14 @@
 
     <template id='resourceSearch'>
       <div class='page__grid-container search-page-container'>
-         [[> rsp:ResourceSearchContent config='{{data.iri}}']] 
+         [[!-- The configuration comes from data.iri, or else from the frame resource, so a link can
+              name it as resource=<config>. Each configuration then gets its own frame (frames are
+              matched on view and resource); a page URL cannot carry iri, which the server sets. --]]
+         {{#if data.iri}}
+           [[> rsp:ResourceSearchContent config='{{data.iri}}']]
+         {{else}}
+           {{#bind config=iri}}[[> rsp:ResourceSearchContent]]{{/bind}}
+         {{/if}} 
     	</div>  
     </template>
 

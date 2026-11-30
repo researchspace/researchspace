@@ -35,4 +35,14 @@ describe('SparqlUtils', () => {
   it(`makeLuceneQuery('${TEST_QUERY}', !escape, !tokenize) => 'Hello (!)world'.`, () => {
     assert.equal(SparqlUtil.makeLuceneQuery(TEST_QUERY, false, false).value, 'Hello (!)world');
   });
+  it('makeLuceneQuery drops stop words, which the full-text index leaves out', () => {
+    assert.equal(SparqlUtil.makeLuceneQuery('NMW A 25071.4').value, 'NMW* 25071.4*');
+    assert.equal(SparqlUtil.makeLuceneQuery('View of the Castle').value, 'View* Castle*');
+  });
+  it('makeLuceneQuery keeps stop words when the input has nothing else', () => {
+    assert.equal(SparqlUtil.makeLuceneQuery('The').value, 'The*');
+  });
+  it('makeLuceneQuery keeps stop words when not tokenizing', () => {
+    assert.equal(SparqlUtil.makeLuceneQuery('View of Castle', true, false).value, 'View of Castle');
+  });
 });

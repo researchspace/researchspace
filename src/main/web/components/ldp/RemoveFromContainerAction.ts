@@ -18,13 +18,16 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ReactElement, cloneElement, Children, Props as ReactProps, createFactory } from 'react';
+import { ReactElement, cloneElement, Children, Props as ReactProps, createFactory, createElement } from 'react';
 
 import { Component } from 'platform/api/components';
 import { Rdf } from 'platform/api/rdf';
 import { LdpService } from 'platform/api/services/ldp';
 import { refresh, navigateToResource } from 'platform/api/navigation';
 import {SparqlClient} from 'platform/api/sparql';
+import { getOverlaySystem } from 'platform/components/ui/overlay';
+import { ConfirmationDialog } from 'platform/components/ui/confirmation-dialog';
+import { addNotification } from 'platform/components/ui/notification';
 
 interface Props extends ReactProps<RemoveFromContainerComponent> {
   container: string;
@@ -35,23 +38,63 @@ interface Props extends ReactProps<RemoveFromContainerComponent> {
   ontology?: boolean;
 
   /**
+   * After deleting: 'reload' re-renders the page (components whose markup is unchanged keep their
+   * data), 'hard-reload' reloads the browser page so every query runs again, any other value is the
+   * IRI of a resource to navigate to.
    * @default 'reload'
    */
-  postAction?: 'reload' | string;
+  postAction?: 'reload' | 'hard-reload' | string;
+
+  /**
+   * Ask for confirmation in a dialog before deleting. Deletion cannot be undone.
+   * @default true
+   */
+  showConfirmation?: boolean;
+
+  /**
+   * Message of the confirmation dialog.
+   */
+  confirmationMessage?: string;
 }
 
 class RemoveFromContainerComponent extends Component<Props, {}> {
   public static defaultProps = {
     postAction: 'reload',
+    showConfirmation: true,
   };
 
   public render() {
     const child = Children.only(this.props.children) as ReactElement<any>;
     const props = {
-      onClick: this.deleteItem,
+      onClick: this.onClick,
     };
     return cloneElement(child, props);
   }
+
+  private onClick = () => {
+    if (!this.props.showConfirmation) {
+      this.deleteItem();
+      return;
+    }
+    const dialogRef = 'ldp-remove-from-container-confirmation';
+    const onHide = () => getOverlaySystem().hide(dialogRef);
+    getOverlaySystem().show(
+      dialogRef,
+      createElement(ConfirmationDialog, {
+        title: 'Delete',
+        message:
+          this.props.confirmationMessage ||
+          'Do you really want to delete this resource? This cannot be undone.',
+        onHide,
+        onConfirm: (confirm: boolean) => {
+          onHide();
+          if (confirm) {
+            this.deleteItem();
+          }
+        },
+      })
+    );
+  };
 
   private deleteItem = () => {
     if (this.props.ontology)
@@ -59,14 +102,22 @@ class RemoveFromContainerComponent extends Component<Props, {}> {
     else 
       new LdpService(this.props.container, this.context.semanticContext)
         .deleteResource(Rdf.iri(this.props.iri))
-        .onValue(() => {
-          if (this.props.postAction === 'reload') {
-            refresh();
-          } else {
-            navigateToResource(Rdf.iri(this.props.postAction)).onValue((v) => v);
-          }
+        .observe({
+          value: () => this.afterDelete(),
+          error: (error) =>
+            addNotification({ level: 'error', message: 'Could not delete ' + this.props.iri }, error),
         });
   };
+
+  private afterDelete() {
+    if (this.props.postAction === 'hard-reload') {
+      window.location.reload();
+    } else if (this.props.postAction === 'reload') {
+      refresh();
+    } else {
+      navigateToResource(Rdf.iri(this.props.postAction)).onValue((v) => v);
+    }
+  }
 
   private deleteOntologyAndKPs(){
     //first delete KPs

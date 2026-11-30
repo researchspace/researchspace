@@ -73,7 +73,7 @@ export class SetService extends LdpService {
     return this.createSet(name,null,visibleInViewForTemplateWithId)
       .flatMap((setLocation: Rdf.Iri) => {
         const newSet = new LdpService(setLocation.value, this.context);
-        return Kefir.zip(listOfItemIris.map((iri, index) => addSetItem(newSet, iri, index)).toJS());
+        return Kefir.zip(distinctItems(listOfItemIris).map((iri, index) => addSetItem(newSet, iri, index)).toJS());
       })
       .toProperty();
   }
@@ -82,7 +82,7 @@ export class SetService extends LdpService {
     return this.createSet(name)
       .flatMap((setLocation: Rdf.Iri) => {
         const newSet = new LdpService(setLocation.value, this.context);
-        return Kefir.zip(listOfItemIris.map((iri, index) => addSetItem(newSet, iri, index)).toJS());
+        return Kefir.zip(distinctItems(listOfItemIris).map((iri, index) => addSetItem(newSet, iri, index)).toJS());
       })
       .toProperty();
   }
@@ -190,6 +190,23 @@ export function addToDefaultSet(resource: Rdf.Iri, sourceId: string): Kefir.Prop
     )
     .toProperty()
     .onError((e) => {console.error(e);});
+}
+
+/**
+ * The list without repeated IRIs, in first-seen order. Search results can hold the same
+ * resource in several rows; a set should hold each resource once.
+ */
+function distinctItems(items: Immutable.List<Rdf.Iri>): Immutable.List<Rdf.Iri> {
+  const seen = new Set<string>();
+  return items
+    .filter((iri) => {
+      if (seen.has(iri.value)) {
+        return false;
+      }
+      seen.add(iri.value);
+      return true;
+    })
+    .toList();
 }
 
 export function getUserSetRootContainerIri(username?: string): Promise<Rdf.Iri> {

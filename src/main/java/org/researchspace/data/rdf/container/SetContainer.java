@@ -19,11 +19,17 @@
 
 package org.researchspace.data.rdf.container;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Model;
+import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.util.Models;
+import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.RepositoryException;
 import org.researchspace.data.rdf.ModelUtils;
 import org.researchspace.data.rdf.PointedGraph;
@@ -42,6 +48,8 @@ public class SetContainer extends DefaultLDPContainer {
     public static final IRI IRI = vf.createIRI(IRI_STRING);
 
     private static final IRI setMemberPredicate = vf.createIRI("http://www.researchspace.org/resource/system/setItem");
+    private static final IRI setVisibilityPredicate = vf
+            .createIRI("http://www.researchspace.org/pattern/system/set/visible_in_group_with_id");
 
     public SetContainer(IRI uri, MpRepositoryProvider repositoryProvider) {
         super(uri, repositoryProvider);
@@ -78,5 +86,42 @@ public class SetContainer extends DefaultLDPContainer {
     @Override
     public void update(PointedGraph pointedGraph) throws RepositoryException {
         super.update(pointedGraph);
-    }   
+    }
+
+    /**
+     * Deletes the set and its items, then every set item in other sets that points at this set
+     * (for example the entry the clipboard adds to the user's Uncategorized set when a set is
+     * created). Without this, those entries stay behind and show a set that no longer exists.
+     * Used by every LDP delete of a set: the clipboard, the admin LDP section, and deleting a
+     * container that holds sets.
+     */
+    @Override
+    protected void delete(RepositoryConnection repConnection, Set<IRI> deleting) throws RepositoryException {
+        boolean firstVisit = !deleting.contains(this.getResourceIRI());
+        super.delete(repConnection, deleting);
+        if (!firstVisit) {
+            return;
+        }
+
+        // "visible in clipboard" flags (graph http://www.researchspace.org/sets/views_visibility)
+        repConnection.remove(this.getResourceIRI(), setVisibilityPredicate, null);
+
+        List<IRI> references = new ArrayList<>();
+        for (Resource holder : getReadConnection().getStatements(null, setMemberPredicate, this.getResourceIRI())
+                .subjects()) {
+            if (holder instanceof IRI) {
+                references.add((IRI) holder);
+            }
+        }
+
+        for (IRI reference : references) {
+            LDPResource instance = LDPImplManager.getLDPImplementation(reference,
+                    getLdpApi().getLDPTypesFromRepository(reference), this.repositoryProvider);
+            if (instance instanceof AbstractLDPResource) {
+                logger.debug("Deleting set item " + reference + " that refers to the deleted set "
+                        + this.getResourceIRI());
+                ((AbstractLDPResource) instance).delete(repConnection, deleting);
+            }
+        }
+    }
 }

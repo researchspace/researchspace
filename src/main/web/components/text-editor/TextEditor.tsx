@@ -39,6 +39,7 @@ import { Component } from 'platform/api/components';
 import { DropArea } from 'platform/components/dnd/DropArea';
 import { Draggable } from 'platform/components/dnd';
 import { Spinner } from 'platform/components/ui/spinner';
+import { ErrorNotification } from 'platform/components/ui/notification';
 
 import { MARK, Block, schema, DEFAULT_BLOCK, Inline, RESOURCE_MIME_TYPE } from './EditorSchema';
 import { ResourceTemplateConfig } from './Config';
@@ -116,6 +117,8 @@ interface TextEditorState {
   availableTemplates: { [objectIri: string]: ResourceTemplateConfig[] }
   blockEmbedReferences?: BlockEmbeddedState[]
   loading: boolean
+  /** set when the narrative or its embeds could not be loaded */
+  loadError?: any
   saving: boolean
 }
 
@@ -380,7 +383,7 @@ export class TextEditor extends Component<TextEditorProps, TextEditorState> {
         this.fetchDocument(documentIri)
       ).observe({
         value: this.onDocumentLoad,
-        error: error => console.error(error)
+        error: this.onDocumentLoadError,
       });
     }
   }
@@ -392,6 +395,7 @@ export class TextEditor extends Component<TextEditorProps, TextEditorState> {
         {
           documentIri: this.props.documentIri,
           loading: !!this.props.documentIri,
+          loadError: undefined,
         },
         () => this.loadDocument()
       );
@@ -416,7 +420,12 @@ export class TextEditor extends Component<TextEditorProps, TextEditorState> {
   }
 
   render() {
-    if (this.state.loading) {
+    if (this.state.loadError) {
+      return (
+        <ErrorNotification title='The narrative could not be loaded'
+          errorMessage={this.state.loadError} />
+      );
+    } else if (this.state.loading) {
       return <Spinner spinnerDelay={0} />;
     } else {
       return (
@@ -510,15 +519,22 @@ export class TextEditor extends Component<TextEditorProps, TextEditorState> {
         value: Slate.Value.fromJS(value), fileName, loading: false, title: htmlTitle,
       });
     } else {
-      Kefir.combine(
-        embeds
-      ).onValue(
-        templates => this.setState({
+      this.documentLoading.map(
+        Kefir.combine(embeds).take(1)
+      ).observe({
+        value: templates => this.setState({
           value: Slate.Value.fromJS(value), fileName, loading: false, title: htmlTitle,
           availableTemplates: templates
-        })
-      );
+        }),
+        error: this.onDocumentLoadError,
+      });
     }
+  }
+
+  /** Shows the error instead of leaving the spinner up forever. */
+  private onDocumentLoadError = (error: any) => {
+    console.error(error);
+    this.setState({ loading: false, loadError: error });
   }
 
   private getFileManager(): FileManager {

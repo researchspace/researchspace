@@ -21,6 +21,7 @@ import '../styling/main.scss';
 
 import { initModuleRegistry } from './bootstrap';
 initModuleRegistry();
+//document.documentElement.setAttribute('data-rs-theme', 'themename');
 
 import { ModuleRegistry, ComponentsLoader } from 'platform/api/module-loader';
 import BrowserDetector from './BrowserDetector';
@@ -40,7 +41,9 @@ import {
   addNotification,
 } from 'platform/components/ui/notification';
 import { renderOverlaySystem, registerOverlaySystem, getOverlaySystem } from 'platform/components/ui/overlay';
-import { listen, init as initNavigation, getCurrentUrl, getCurrentResource } from 'platform/api/navigation';
+import {
+  listen, init as initNavigation, getCurrentUrl, getCurrentResource, listenToFrameNavigation,
+} from 'platform/api/navigation';
 import { ConfigHolder } from 'platform/api/services/config-holder';
 import { getRegisteredPrefixes } from 'platform/api/services/namespace';
 import * as TemplateService from 'platform/api/services/template';
@@ -50,6 +53,7 @@ import { getLabel } from 'platform/api/services/resource-label';
 import { DefaultRepositoryInfo } from 'platform/api/services/repository';
 
 import PageComponent from './page/Page';
+import { observeLayoutHeights } from './LayoutHeights';
 
 import { TemplateItemComponent } from 'platform/components/ui/template';
 customElements.define('mp-template-item', TemplateItemComponent);
@@ -80,9 +84,16 @@ export class MainAppComponent extends Component<
     footerHTML?: Data.Maybe<ReactNode>;
     sidebarHTML?: Data.Maybe<ReactNode>;
     route?: ComponentClass<any> | SFC<any>;
+    /** A dashboard (Thinking Frames) is mounted. Only tracked for the header/footer layout. */
+    frames?: boolean;
   }
 > {
   private sessionIntervalID: number;
+  private readonly headerFooterLayout = ConfigHolder.getUIConfig().enableHeaderFooterLayout;
+  private layoutRoot: HTMLElement;
+  private layoutHeader: HTMLElement;
+  private layoutFooter: HTMLElement;
+  private stopLayout: Array<() => void> = [];
 
   constructor(props: {}, context: any) {
     super(props, context);
@@ -132,6 +143,13 @@ export class MainAppComponent extends Component<
 
     // get sessionTimeout from backend
     this.getSessionTimeout();
+
+    if (this.headerFooterLayout) {
+      this.stopLayout = [
+        observeLayoutHeights(this.layoutRoot, this.layoutHeader, this.layoutFooter),
+        listenToFrameNavigation((frames) => this.setState({ frames })),
+      ];
+    }
 
     // get header template
     TemplateService.getHeader((html) =>
@@ -303,27 +321,52 @@ export class MainAppComponent extends Component<
     });
   };
 
+  public componentWillUnmount() {
+    this.stopLayout.forEach((stop) => stop());
+  }
+
   public render() {
-    return D.div(
-      {},
-      this.getHeader(),
-      D.div({className:'page-container'},
+    const footer = this.state.footerHTML.isNothing ? null : this.state.footerHTML.get();
+    if (this.headerFooterLayout) {
+      // Header and footer take their natural height; LayoutHeights.ts measures them
+      // and the page area gets the space between (see _app-layout.scss).
+      return D.div(
+        {
+          className: this.state.frames ? 'rs-app-layout rs-app-layout--frames' : 'rs-app-layout',
+          ref: (element) => (this.layoutRoot = element),
+        },
         D.div(
-          {className:'pageSidebar-container'},
-          this.state.sidebarHTML.isNothing ? null : this.state.sidebarHTML.get(),
+          { className: 'rs-app-header', ref: (element) => (this.layoutHeader = element) },
+          this.state.headerHTML.isNothing ? null : this.state.headerHTML.get()
         ),
-        D.div(
-          {className:'page-holder-container'},
-          renderNotificationSystem(),
-          renderOverlaySystem(),
-          // we need to assign key to route component here because the component is created
-          // when header is loading, in the beginning it is one null element. But after loading
-          // we have two header elements, because number of elements changes react can't properly
-          // unify components and fully recreate route component.
-          createElement(this.state.route, { key: 'page-holder' }),
-        )
+        this.renderPage(),
+        D.div({ className: 'rs-app-footer', ref: (element) => (this.layoutFooter = element) }, footer)
+      );
+    }
+    return D.div({}, this.getHeader(), this.renderPage(), footer);
+  }
+
+  private renderPage() {
+    return D.div({className:'page-container'},
+      D.div(
+        {className:'pageSidebar-container'},
+        this.state.sidebarHTML.isNothing ? null : this.state.sidebarHTML.get(),
       ),
-      this.state.footerHTML.isNothing ? null : this.state.footerHTML.get()
+      D.div(
+        {
+          className: 'page-holder-container',
+          // target for a "skip to content" link in the header template
+          id: this.headerFooterLayout ? 'main-content' : undefined,
+          tabIndex: this.headerFooterLayout ? -1 : undefined,
+        },
+        renderNotificationSystem(),
+        renderOverlaySystem(),
+        // we need to assign key to route component here because the component is created
+        // when header is loading, in the beginning it is one null element. But after loading
+        // we have two header elements, because number of elements changes react can't properly
+        // unify components and fully recreate route component.
+        createElement(this.state.route, { key: 'page-holder' }),
+      )
     );
   }
 
@@ -389,9 +432,9 @@ window.addEventListener('storage', (event) => {
   if (event.key === 'resourceConfigurations')
     initResourceConfig();
   
-  console.log('Key changed:',    event.key);
-  console.log('Old value:',      event.oldValue);
-  console.log('New value:',      event.newValue);
-  console.log('URL of change:',  event.url);
-  console.log('Storage area:',   event.storageArea); // localStorage or sessionStorage
+  //console.log('Key changed:',    event.key);
+  //console.log('Old value:',      event.oldValue);
+  //console.log('New value:',      event.newValue);
+  //console.log('URL of change:',  event.url);
+  //console.log('Storage area:',   event.storageArea); // localStorage or sessionStorage
 });

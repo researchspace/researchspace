@@ -35,6 +35,12 @@ interface Props {
    */
   onSelect?: () => void;
   removeFromView?: boolean;
+  /**
+   * Ask "Remove set?" before removing. With false the action runs at once (e.g. removing a
+   * set from the clipboard view, which does not delete it).
+   * @default true
+   */
+  showConfirmation?: boolean;
 }
 
 interface State {
@@ -67,6 +73,10 @@ export class RemoveSetAction extends Component<Props, State> {
   }
 
   private onClick = (e) => {
+    if (this.props.showConfirmation === false) {
+      this.onYesClick();
+      return;
+    }
     if (!this.state.showConfirmation) {
       this.setState({ showConfirmation: true });
       document.body.addEventListener('click', this.handleClickOutside);

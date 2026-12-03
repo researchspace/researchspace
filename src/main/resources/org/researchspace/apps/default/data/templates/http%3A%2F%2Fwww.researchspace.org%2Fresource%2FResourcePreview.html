@@ -248,7 +248,7 @@
     [[> resourceDetails]]
   </div>
 {{else}}
-  <semantic-query query='SELECT ?image ?recording ?recordingType ?map WHERE {
+  <semantic-query query='SELECT ?image ?externalImage ?recording ?recordingType ?map WHERE {
                           OPTIONAL {
                             {
                               <{{resource}}> a rs:EX_Digital_Image .
@@ -279,6 +279,11 @@
                           }
                           OPTIONAL {
                             <{{resource}}> crm:P168_place_is_defined_by ?map .
+                          }
+                          OPTIONAL {
+                            ?image crmdig:L60i_is_documented_by/crmdig:L11_had_output ?externalImage .
+                            FILTER NOT EXISTS { ?externalImage rs:PX_has_file_name ?anyFileName }
+                            FILTER(STRSTARTS(STR(?externalImage), "http") && !STRSTARTS(STR(?externalImage), "http://www.researchspace.org/"))
                           }
                         } LIMIT 1'
                   
@@ -315,7 +320,12 @@
                 {{#if bindings.0.image.value}}
                   <div class="modal-preview-container modal-image-container">
                     <div class="modal-iiif-container">
-                      {{#if (eq resourceConfig "http://www.researchspace.org/resource/system/resource_configurations_container/data/Image_annotation") }}
+                      {{#if bindings.0.externalImage.value}}
+                        [[!-- an image file kept elsewhere, shown from its URL; it has no IIIF tiles to zoom --]]
+                        <div class="modal-resource-media modal-image-thumbnail-container">
+                          <img src="{{bindings.0.externalImage.value}}" alt="" style="height: 100%; width: 100%; object-fit: contain;">
+                        </div>
+                      {{else if (eq resourceConfig "http://www.researchspace.org/resource/system/resource_configurations_container/data/Image_annotation") }}
                         <div class="modal-resource-media modal-image-thumbnail-container">
                           <rs-iiif-image-thumbnail  height='100%' width='auto' style='height: 100%; width: auto; object-fit: contain;'
                                                     image-or-region='{{resource}}'    

@@ -30,7 +30,14 @@
                                                   BIND(CONCAT("/proxy/iiif-server/iiif/2/", ?imageID, "/full/!640,480/0/default.jpg") AS ?iiifUrl)
                                                 }
                                                 
-                                                BIND(COALESCE(?uploadIiifUrl, ?iiifUrl, ?representation) AS ?imgURL)
+                                                OPTIONAL {
+                                                  ?representation crmdig:L60i_is_documented_by/crmdig:L11_had_output ?file .
+                                                  FILTER NOT EXISTS { ?file rs:PX_has_file_name ?anyFileName }
+                                                  FILTER(STRSTARTS(STR(?file), "http") && !STRSTARTS(STR(?file), "http://www.researchspace.org/"))
+                                                  BIND(STR(?file) AS ?externalUrl)
+                                                }
+
+                                                BIND(COALESCE(?uploadIiifUrl, ?externalUrl, ?iiifUrl, ?representation) AS ?imgURL)
                                                 BIND(IF(?representationProp = rs:PX_has_main_represenation, true, false) AS ?isMainRep)
                                               } UNION {
                                                 <[[this]]> a rs:EX_Digital_Image ;
@@ -45,7 +52,14 @@
                                                   BIND(REPLACE(STR(<[[this]]>), "^.*/(.*)$", "$1") as ?imageID) .
                                                   BIND(CONCAT("/proxy/iiif-server/iiif/2/", ?imageID, "/full/!640,480/0/default.jpg") AS ?iiifUrl)
                                                 }
-                                                BIND(COALESCE(?uploadIiifUrl, ?iiifUrl, <[[this]]>) AS ?imgURL)
+                                                OPTIONAL {
+                                                  <[[this]]> crmdig:L60i_is_documented_by/crmdig:L11_had_output ?file .
+                                                  FILTER NOT EXISTS { ?file rs:PX_has_file_name ?anyFileName }
+                                                  FILTER(STRSTARTS(STR(?file), "http") && !STRSTARTS(STR(?file), "http://www.researchspace.org/"))
+                                                  BIND(STR(?file) AS ?externalUrl)
+                                                }
+
+                                                BIND(COALESCE(?uploadIiifUrl, ?externalUrl, ?iiifUrl, <[[this]]>) AS ?imgURL)
                                                 BIND(true AS ?isMainRep)
                                               }  
                                             } ORDER BY ?imgURL'

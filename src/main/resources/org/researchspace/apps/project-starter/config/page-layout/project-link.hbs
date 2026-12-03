@@ -1,0 +1,21 @@
+{{!--
+  A link to a project page, for headers and footers: {{> project-link iri="..." label="..."}}
+  Visitors open the page itself. Signed-in users open it as a frame in the
+  workspace, so work in other frames stays open.
+
+  With page=true, signed-in users get the page outside the workspace, in a new
+  browser tab: the dashboard does not keep its frames when you leave it, so the
+  workspace tab stays as it was and is the way back.
+--}}
+{{#if page}}
+<mp-anonymous-hidden alt='<semantic-link iri="{{iri}}">{{label}}</semantic-link>'>
+  <semantic-link iri="{{iri}}" target="_blank">{{label}}</semantic-link>
+</mp-anonymous-hidden>
+{{else}}
+<mp-anonymous-hidden alt='<semantic-link iri="{{iri}}">{{label}}</semantic-link>'>
+  <semantic-link iri="http://www.researchspace.org/resource/ThinkingFrames"
+                 urlqueryparam-view="resource"
+                 urlqueryparam-resource="{{iri}}"
+                 urlqueryparam-custom-label="{{label}}">{{label}}</semantic-link>
+</mp-anonymous-hidden>
+{{/if}}

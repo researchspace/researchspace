@@ -1,0 +1,34 @@
+/**
+ * Copyright (c) 2026 ResearchSpace contributors.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+// Header/footer layout, enabled with enableHeaderFooterLayout=true in ui.prop.
+// app.ts measures .rs-app-header and .rs-app-footer (LayoutHeights.ts). Pages
+// that size themselves from $nav-height (.page-holder, .page_100vh, ...) then
+// fill the space between them, so Thinking Frames end above the footer.
+.rs-app-layout {
+  display: flex;
+  flex-direction: column;
+
+  > .rs-app-header,
+  > .rs-app-footer {
+    flex: none;
+  }
+
+  // The default navbar is fixed and relies on a hidden copy of the header for
+  // spacing. Here the header takes its own space instead.
+  > .rs-app-header .navbar-fixed-top {
+    position: relative;
+  }
+
+  // Set here rather than on the root: the default .navbar takes its own
+  // height from --nav-height.
+  > .page-container {
+    --nav-height: calc(var(--rs-header-height, 0px) + var(--rs-footer-height, 0px));
+    // Grow with ordinary pages, so the footer follows the content.
+    flex: 1 0 auto;
+    height: auto;
+  }
+}

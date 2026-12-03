@@ -122,6 +122,7 @@ export class ConfigHolderClass {
       preferredThumbnails,
       templateIncludeQuery,
       enableUiComponentBasedSecurity,
+      enableHeaderFooterLayout,
     } = config;
 
     const labelPaths = preferredLabels ? preferredLabels.value : [];
@@ -138,6 +139,7 @@ export class ConfigHolderClass {
       enableUiComponentBasedSecurity: enableUiComponentBasedSecurity
         ? Boolean(enableUiComponentBasedSecurity.value)
         : false,
+      enableHeaderFooterLayout: enableHeaderFooterLayout ? Boolean(enableHeaderFooterLayout.value) : false,
     };
   }
 
@@ -158,6 +160,7 @@ interface RawUIConfig {
   preferredThumbnails?: StringArray;
   templateIncludeQuery?: StringValue;
   enableUiComponentBasedSecurity?: BooleanValue;
+  enableHeaderFooterLayout?: BooleanValue;
   supportedBrowsers?: StringArray;
   unsupportedBrowserMessage?: StringValue;
 }
@@ -172,6 +175,7 @@ export interface UIConfig {
   readonly thumbnailPropertyPath: SparqlJs.PropertyPath;
   readonly templateIncludeQuery: string | undefined;
   readonly enableUiComponentBasedSecurity: boolean;
+  readonly enableHeaderFooterLayout: boolean;
   readonly supportedBrowsers?: ReadonlyArray<string>;
   readonly unsupportedBrowserMessage?: string | undefined;
 }

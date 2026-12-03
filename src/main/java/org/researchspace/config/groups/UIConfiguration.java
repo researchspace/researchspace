@@ -167,6 +167,16 @@ public class UIConfiguration extends ConfigurationGroupBase {
     public Boolean getEnableUiComponentBasedSecurity() {
         return getBoolean("enableUiComponentBasedSecurity", false);
     }
+
+    /**
+     * Lays out the page-layout header and footer around the page, with the page
+     * area taking the space between them. Off by default, which keeps the fixed
+     * navigation bar.
+     */
+    @ConfigurationParameter
+    public Boolean getEnableHeaderFooterLayout() {
+        return getBoolean("enableHeaderFooterLayout", false);
+    }
     // @ConfigurationParameter
     // public String getDatePattern() {
     // return getString("datePattern"); // TODO: this is not yet in use

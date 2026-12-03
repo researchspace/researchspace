@@ -1,0 +1,25 @@
+{{!--
+  An item for the header's grid menus (Help, and the dropdown-grid-container style of Create and
+  Search): icon, title, one-line description.
+  {{> project-menu-item iri="..." label="..." description="..." icon="material symbol name"}}
+  Icon colours come from the theme (project-starter.css).
+  Like project-link: visitors open the page, signed-in users open it as a frame; with page=true,
+  signed-in users get it in a new browser tab. No single quotes in label or description: they are
+  repeated inside a single-quoted attribute.
+--}}
+{{#if page}}
+<mp-anonymous-hidden alt='<semantic-link-container uri="{{iri}}"><bs-menu-item draggable="false"><div class="dropdown-item-iconContainer"><rs-icon icon-type="rounded" icon-name="{{icon}}" symbol="true"></rs-icon></div><div><div class="dropdown-item-title">{{label}}</div><div class="dropdown-item-description">{{description}}</div></div></bs-menu-item></semantic-link-container>'>
+  <semantic-link-container uri="{{iri}}" target="_blank">
+    <bs-menu-item draggable="false"><div class="dropdown-item-iconContainer"><rs-icon icon-type="rounded" icon-name="{{icon}}" symbol="true"></rs-icon></div><div><div class="dropdown-item-title">{{label}}</div><div class="dropdown-item-description">{{description}}</div></div></bs-menu-item>
+  </semantic-link-container>
+</mp-anonymous-hidden>
+{{else}}
+<mp-anonymous-hidden alt='<semantic-link-container uri="{{iri}}"><bs-menu-item draggable="false"><div class="dropdown-item-iconContainer"><rs-icon icon-type="rounded" icon-name="{{icon}}" symbol="true"></rs-icon></div><div><div class="dropdown-item-title">{{label}}</div><div class="dropdown-item-description">{{description}}</div></div></bs-menu-item></semantic-link-container>'>
+  <semantic-link-container uri="http://www.researchspace.org/resource/ThinkingFrames"
+                           urlqueryparam-view="resource"
+                           urlqueryparam-resource="{{iri}}"
+                           urlqueryparam-custom-label="{{label}}">
+    <bs-menu-item draggable="false"><div class="dropdown-item-iconContainer"><rs-icon icon-type="rounded" icon-name="{{icon}}" symbol="true"></rs-icon></div><div><div class="dropdown-item-title">{{label}}</div><div class="dropdown-item-description">{{description}}</div></div></bs-menu-item>
+  </semantic-link-container>
+</mp-anonymous-hidden>
+{{/if}}

@@ -30,7 +30,8 @@
       
           <div class="semantic-search-header-actions">
 
-            [[!-- New button --]]
+            [[!-- New and Import buttons: only for signed-in users; visitors cannot create or import. --]]
+            <mp-anonymous-hidden><div style="display: contents;"> [[!-- one child: AnonymousHidden renders Children.only when signed in --]]
             <semantic-switch query='SELECT ?resourceConfig {
                                       BIND(<[[urlParam "resourceconfig" escape=false]]> as ?resourceConfig)
                                     }'>
@@ -212,10 +213,11 @@
                               proxy-targets='["[[urlParam "viewid" escape=false]]-resourceSearch-frame"]'>
               ></mp-event-proxy>
             {{/ifCond}}
+            </div></mp-anonymous-hidden>
 
             <div class="search-results-header-keyword">
               <semantic-search-query-keyword  domain='[[urlParam "resourceontologyclass" escape=false]]'
-                                              query='SELECT ?subject WHERE { 
+                                              query='SELECT DISTINCT ?subject WHERE { 
                                                       ?subject a [[urlParam "resourceontologyclass" escape=false]] .
                                                       [[#if (urlParam "searchrestrictions")]] [[urlParam "searchrestrictions" escape=false]] [[/if]]
                                                       [[#if (urlParam "resourcetype")]] 
@@ -228,11 +230,19 @@
                                                         [[urlParam "resourcerestrictionpattern" escape=false]] 
                                                       [[/if]]     
     
-                                                      [[#if (urlParam "resourcelabelpattern")]]
-                                                        [[urlParam "resourcelabelpattern" escape=false]]
-                                                      [[else]]
-                                                        ?subject rdfs:label ?label .
-                                                      [[/if]]
+                                                      {
+                                                        [[#if (urlParam "resourcelabelpattern")]]
+                                                          [[urlParam "resourcelabelpattern" escape=false]]
+                                                        [[else]]
+                                                          ?subject rdfs:label ?label .
+                                                        [[/if]]
+                                                      } UNION {
+                                                        ?subject crm:P102_has_title/crm:P190_has_symbolic_content ?label .
+                                                      } UNION {
+                                                        ?subject crm:P1_is_identified_by ?accessionNumber .
+                                                        ?accessionNumber crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/identifier/accession_number> ;
+                                                                         crm:P190_has_symbolic_content ?label .
+                                                      }
 
                                                       {{#if (eq "[[urlParam "resourceconfig" escape=false]]" "http://www.researchspace.org/resource/system/resource_configurations_container/data/Appellation")}}
                                                         MINUS { ?systemAuthorityItem crm:P1_is_identified_by|crm:P170i_time_is_defined_by ?subject .
@@ -288,7 +298,7 @@
                                                       }
                                                     }'
     
-                                                default-query='SELECT ?subject WHERE { 
+                                                default-query='SELECT DISTINCT ?subject WHERE { 
                                                                 ?subject a [[urlParam "resourceontologyclass" escape=false]] .
                                                                 [[#if (urlParam "searchrestrictions")]] [[urlParam "searchrestrictions" escape=false]] [[/if]]
 

@@ -46,7 +46,10 @@ function viewAction(configuredTemplateIRI?: string, configuration = resourceConf
 // This initial-view fragment uses only standard Handlebars conditionals and
 // urlParam. Exercise its branches without needing the Java template server.
 function initialView(params: {[key: string]: string} = {}, context = {}) {
-  const fragment = framesSource.slice(framesSource.indexOf('[[#if (urlParam "view")]]'),
+  // The whole initial-view block of <rs-dashboard> (from its first [[#if, e.g. the "graph" branch
+  // that wraps the "view" one), so that the [[#if]]/[[/if]] pairs are balanced.
+  const dashboardStart = framesSource.indexOf('<rs-dashboard');
+  const fragment = framesSource.slice(framesSource.indexOf('[[#if', dashboardStart),
     framesSource.indexOf("views='["));
   const engine = Handlebars.create();
   engine.registerHelper('urlParam', (name: string) => params[name] || '');

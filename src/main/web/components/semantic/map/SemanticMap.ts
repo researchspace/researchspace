@@ -20,7 +20,7 @@
 
 import { Props, createElement } from 'react';
 import * as D from 'react-dom-factories';
-import { findDOMNode } from 'react-dom';
+import { findDOMNode, createPortal } from 'react-dom';
 import * as _ from 'lodash';
 import * as maybe from 'data.maybe';
 
@@ -113,6 +113,8 @@ interface MapState {
   errorMessage: Data.Maybe<string>;
   noResults?: boolean;
   isLoading?: boolean;
+  /** Tuples (feature properties) shown in the open marker popup. */
+  popupTuples?: ReadonlyArray<{ [key: string]: any }>;
 }
 
 const MAP_REF = 'researchspace-map-widget';
@@ -121,6 +123,16 @@ export class SemanticMap extends Component<SemanticMapProps, MapState> {
   // A single master source holds all features (Points, Polygons, etc.)
   private masterSource: VectorSource;
   private map: Map;
+  /** Tuple template source, rendered per popup row with TemplateItem. */
+  private tupleTemplateSource: string;
+  /**
+   * Popup rows are rendered by React into this element (a portal), inside the map's
+   * template scope and data context, like the rows of semantic-table. Templates in
+   * the rows can then contain components with their own templates (e.g. a resource
+   * menu): an HTML string re-parsed by <mp-template-item> loses the row's data and
+   * HTML-escapes the nested templates ("{{&gt; ...}}").
+   */
+  private popupContainer: HTMLElement;
 
   constructor(props: SemanticMapProps, context: ComponentContext) {
     super(props, context);
@@ -190,7 +202,27 @@ export class SemanticMap extends Component<SemanticMapProps, MapState> {
           style: { display: 'none' },
         })
       ),
-      this.state.isLoading ? createElement(Spinner) : null
+      this.state.isLoading ? createElement(Spinner) : null,
+      this.renderPopupRows()
+    );
+  }
+
+  private renderPopupRows() {
+    const { popupTuples } = this.state;
+    if (!this.popupContainer || !popupTuples || !this.tupleTemplateSource) {
+      return null;
+    }
+    return createPortal(
+      D.div(
+        {},
+        popupTuples.map((tuple, index) =>
+          D.div(
+            { key: index },
+            createElement(TemplateItem, { template: { source: this.tupleTemplateSource, options: tuple } })
+          )
+        )
+      ),
+      this.popupContainer
     );
   }
 
@@ -213,15 +245,23 @@ export class SemanticMap extends Component<SemanticMapProps, MapState> {
         const coord = getPopupCoordinate(geometry, evt.coordinate);
         const { features = [feature] } = feature.getProperties();
 
-        const popupContent = features.map((feature) => {
-          const props = feature.getProperties();
-          return `<div>${SemanticMap.createPopupContent(props, this.state.tupleTemplate)}</div>`;
-        });
+        const popupTuples = features.map((feature) => feature.getProperties());
 
-        // info += "<p>" + props.locationtext + "</p>";
         // Offset the popup so it points at the middle of the marker not the tip
         popup.setOffset([0, -22]);
-        popup.show(coord, `<mp-template-item>${popupContent.join('')}</mp-template-item>`);
+        if (this.tupleTemplateSource) {
+          if (!this.popupContainer) {
+            this.popupContainer = document.createElement('div');
+            this.popupContainer.className = 'semantic-map-popup';
+          }
+          // ol-popup appends an element as it is (its typings only allow a string)
+          this.setState({ popupTuples }, () => popup.show(coord, this.popupContainer as any));
+        } else {
+          const popupContent = popupTuples.map(
+            (props) => `<div>${SemanticMap.createPopupContent(props, this.state.tupleTemplate)}</div>`
+          );
+          popup.show(coord, `<mp-template-item>${popupContent.join('')}</mp-template-item>`);
+        }
       }
     });
 
@@ -453,6 +493,7 @@ export class SemanticMap extends Component<SemanticMapProps, MapState> {
       .chain((tupleTemplate) => maybe.fromNullable(tupleTemplate))
       .getOrElse(defaultTemplate);
 
+    this.tupleTemplateSource = template;
     this.appliedTemplateScope
       .compile(template)
       .then((tupleTemplate) => {

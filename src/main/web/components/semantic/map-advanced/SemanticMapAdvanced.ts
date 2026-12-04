@@ -158,6 +158,8 @@ import {
   Tileset3dModelState,
   Tileset3dRawItem,
 } from './Tileset3dModel';
+import { colorByValue } from './Tileset3dColorBy';
+import { renderColorByControl } from './ColorByControl';
 import {
   CanvasStyleCache,
   ColorContext,
@@ -498,6 +500,8 @@ interface Tileset3dRuntime {
   queued: { [itemId: string]: true };
   /** Height offset of each item, taken from the manifest it came from. */
   offsets: { [itemId: string]: number };
+  /** `?colorValue` of each shown group's active interval at the current year (null: none). */
+  colorValues: { [group: string]: number | null };
 }
 const DEFAULT_TRANSITION_DURATION = 1500;
 
@@ -528,6 +532,8 @@ interface MapState {
   maskTargetIdentifier: string | null;
   // Sun control state
   sunControlExpanded: boolean;
+  // 3D models coloured by `color-by` instead of `model-color`
+  colorByOn: boolean;
 }
 
 const MAP_REF = 'researchspace-map-widget';
@@ -702,6 +708,7 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       basemapLayers: [],
       maskTargetIdentifier: null,
       sunControlExpanded: false,
+      colorByOn: false,
     };
 
     // this.initEditingModeInteractions();
@@ -1157,6 +1164,19 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
 
     // Store draw fn so we can redraw on external updates
     (container as any)._redrawCompass = draw;
+  }
+
+  /** The `color-by` switch, configured by the first <tileset-3d-source> that has one. */
+  private renderColorByControl() {
+    // shortcut: one switch for all sources, using the first source's scale; per-source switches if a map ever needs two scales
+    const runtime = this.tileset3dRuntimes.find((r) => !!r.source.colorBy);
+    if (!runtime) {
+      return null;
+    }
+    const on = this.state.colorByOn;
+    return renderColorByControl(runtime.source.colorBy, on, () =>
+      this.setState({ colorByOn: !on }, () => this.updateTileset3dHighlight())
+    );
   }
 
   /**
@@ -1631,6 +1651,8 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       !isMapLoading && !this.is3dEnabled && this.renderMeasurementToolButton(),
       // Sun controls panel - shown on the right when 3D is enabled
       !isMapLoading && this.is3dEnabled && this.renderSunControlPanel(),
+      // `color-by` switch - top-right corner, 3D only
+      !isMapLoading && this.is3dEnabled && this.renderColorByControl(),
       isMapLoading ? this.renderLoadingOverlay() : null
     );
   }
@@ -2104,6 +2126,14 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       Object.keys(result.groups).forEach((group) => collect(result.groups[group]));
       result.unmatched.forEach(collect);
 
+      const colorValues: { [group: string]: number | null } = {};
+      Object.keys(result.groups).forEach((group) => {
+        const selection = result.groups[group];
+        if (selection.kind === 'tileset') {
+          colorValues[group] = selection.colorValue ?? null;
+        }
+      });
+      runtime.colorValues = colorValues;
       runtime.shownItems = shownItems;
       Object.keys(runtime.tilesets).forEach((itemId) => {
         const tileset = runtime.tilesets[itemId];
@@ -2124,6 +2154,8 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
         }
       });
     });
+    // The `color-by` colour follows each group's active interval, so a year change can recolour it.
+    this.updateTileset3dHighlight();
     const scene = this.getCesiumSceneSafely();
     if (scene && scene.requestRender) {
       scene.requestRender();
@@ -4611,6 +4643,7 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
           shownItems: {},
           queued: {},
           offsets: {},
+          colorValues: {},
         });
       } catch (err) {
         console.error('[Cesium] ' + (err && err.message ? err.message : err));
@@ -4693,6 +4726,9 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       const [r, g, b] = getFeatureColor(selected as Feature<Geometry>);
       return `rgb(${r}, ${g}, ${b})`;
     }
+    if (this.state.colorByOn && runtime.source.colorBy) {
+      return colorByValue(runtime.colorValues[group], runtime.source.colorBy);
+    }
     return runtime.source.modelColor;
   }
 
@@ -4703,9 +4739,6 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       return;
     }
     this.tileset3dRuntimes.forEach((runtime) => {
-      if (!runtime.source.featureField) {
-        return;
-      }
       runtime.model.items.forEach((item) => {
         const tileset = runtime.tilesets[item.id];
         // Still loading: gets the colour of the selection when its load started.
@@ -4719,6 +4752,10 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
         }
       });
     });
+    const scene = this.getCesiumSceneSafely();
+    if (scene && scene.requestRender) {
+      scene.requestRender();
+    }
   }
 
   private scheduleTileset3dScope = () => {
@@ -4868,6 +4905,7 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
             end: binding.end ? binding.end.value : undefined,
             footprint: binding.footprint ? binding.footprint.value : undefined,
             tileset: binding.tileset ? binding.tileset.value : undefined,
+            colorValue: binding.colorValue ? parseFloat(binding.colorValue.value) : null,
           }));
         } catch (err) {
           // Without existence intervals every group falls back to the manifest alone.

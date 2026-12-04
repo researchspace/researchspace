@@ -22,6 +22,7 @@ import { Component, ComponentProps } from 'platform/api/components';
 import { componentHasType } from 'platform/components/utils';
 
 import { Tileset3dFieldMapping, Tileset3dRules } from './Tileset3dModel';
+import { ColorByConfig } from './Tileset3dColorBy';
 
 /**
  * A source of 3D tilesets for the 3D view of `<semantic-map-advanced>`, shown and hidden along the
@@ -70,8 +71,8 @@ export interface Tileset3dSourceConfig {
   /**
    * SELECT giving the existence of each group. Rows: `?identifier` (a group id, or a descendant of
    * one under `identifier-separator`), `?start` and `?end` (dates or years; unbound means open), and
-   * optionally `?footprint` (WKT in `footprint-crs`) and `?tileset` (an item id to show for that
-   * interval, overriding the observed-year rule).
+   * optionally `?footprint` (WKT in `footprint-crs`), `?tileset` (an item id to show for that
+   * interval, overriding the observed-year rule) and `?colorValue` (a number, for `color-by`).
    */
   temporalQuery?: string;
 
@@ -108,6 +109,12 @@ export interface Tileset3dSourceConfig {
    */
   modelColor?: string;
   /**
+   * Adds a switch (top right, in 3D) that colours each model by its interval's `?colorValue`, with a
+   * legend: `{"label": "…", "classes": [{"max": 20, "color": "#fee5d9", "label": "1–20"}, …],
+   * "missing": {"color": "#6e6e6e", "label": "No value"}}`. A selected feature's colour still wins.
+   */
+  colorBy?: Partial<ColorByConfig>;
+  /**
    * Property of the map's own features holding the group identifier, e.g. `bw_id`. Clicking a model
    * then selects the feature shown at that year whose property matches its group (as `?identifier`
    * matches, see `identifier-separator`) and opens its popup; selecting that feature highlights the
@@ -140,6 +147,7 @@ export interface Tileset3dSourceModel {
   placeholderColor: string;
   placeholderTopOpacity: number;
   modelColor?: string;
+  colorBy?: ColorByConfig;
   featureField?: string;
   footprintCrs: string;
 }
@@ -165,6 +173,21 @@ function oneOf<T extends string>(value: any, allowed: T[], fallback: T, attribut
     return fallback;
   }
   return value as T;
+}
+
+function colorBy(value: Partial<ColorByConfig> | undefined): ColorByConfig | undefined {
+  if (!value) {
+    return undefined;
+  }
+  if (!Array.isArray(value.classes) || !value.classes.length) {
+    console.warn(`${COMPONENT_TAG}: "color-by" needs a non-empty "classes" array; ignoring it`);
+    return undefined;
+  }
+  return {
+    label: value.label || 'Colour by value',
+    classes: value.classes.slice().sort((a, b) => a.max - b.max),
+    missing: value.missing || { color: '#6e6e6e', label: 'No value' },
+  };
 }
 
 function number(value: any, fallback: number): number {
@@ -213,6 +236,7 @@ export function extractTileset3dSource(child: React.ReactNode): Tileset3dSourceM
     placeholderColor: props.placeholderColor || 'rgba(150, 160, 175, 0.5)',
     placeholderTopOpacity: Math.min(1, Math.max(0, number(props.placeholderTopOpacity, 0.15))),
     modelColor: props.modelColor || undefined,
+    colorBy: colorBy(props.colorBy),
     featureField: props.featureField || undefined,
     footprintCrs: props.footprintCrs || 'EPSG:4326',
   };

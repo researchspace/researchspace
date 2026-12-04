@@ -497,6 +497,7 @@ intervals:
 | `?start`, `?end` | no | Dates or years; unbound means open on that side |
 | `?footprint` | no | WKT outline in `footprint-crs`, used for placeholders |
 | `?tileset` | no | An item id to show for that interval, overriding the observed years |
+| `?colorValue` | no | A number for `color-by` (see "Colour by value") |
 
 At year Y, for each group:
 
@@ -532,6 +533,28 @@ data lists overlapping intervals for it. They are cheap: a hundred cost a few mi
 
 `model-color` (a CSS colour, e.g. `#c8c8c8`) replaces the models' own colours with one solid colour,
 still shaded by the sun, for plain massing models. Without it the models keep their own colours.
+
+### Colour by value
+
+`color-by` adds a switch in the top-right corner of the 3D view that colours each model by the
+`?colorValue` of its interval active at the current year, with a legend. The value's meaning and
+how it is computed are up to the `temporal-query`; the attribute only gives the scale:
+
+```html
+<tileset-3d-source ...
+    color-by='{"label": "Colour by survey year",
+               "classes": [{"max": 1800, "color": "#fee5d9", "label": "before 1800"},
+                           {"max": 1900, "color": "#fb6a4a", "label": "1800–1900"},
+                           {"max": 2100, "color": "#a50f15", "label": "after 1900"}],
+               "missing": {"color": "#6e6e6e", "label": "Not surveyed"}}'
+    temporal-query="SELECT ?identifier ?start ?end ?colorValue WHERE { … }">
+```
+
+A value takes the first class (by ascending `max`) that holds it, and values above the last `max`
+take the last colour. An interval without a number, and every model while time filtering is off
+(no interval is active), takes `missing` (default dark grey, "No value"). A selected feature's
+colour still wins while it is selected. Off, the models keep `model-color`. With several sources,
+the switch and legend use the first source that has `color-by`.
 
 ### Clicking a model
 

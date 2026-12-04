@@ -43,11 +43,13 @@ export interface Tileset3dInterval {
   footprint?: string;
   /** An item id that this interval asks to be shown, overriding the observed-year rule. */
   pinned?: string;
+  /** The interval's `?colorValue`, for `color-by`; null when it has none. */
+  colorValue?: number | null;
 }
 
 /** What a group, or an unmatched identifier, displays at a given year. */
 export type Tileset3dSelection =
-  | { kind: 'tileset'; itemId: string }
+  | { kind: 'tileset'; itemId: string; colorValue?: number | null }
   | { kind: 'placeholder'; key: string; footprint: string };
 
 export interface Tileset3dFieldMapping {
@@ -253,7 +255,7 @@ export function matchGroup(identifier: string, groups: { [group: string]: true }
 /** Turns query rows into intervals, matched to the manifest's groups. */
 export function buildModel(
   items: Tileset3dItem[],
-  rows: Array<{ identifier: string; start?: any; end?: any; footprint?: string; tileset?: string }>,
+  rows: Array<{ identifier: string; start?: any; end?: any; footprint?: string; tileset?: string; colorValue?: number | null }>,
   rules: Tileset3dRules
 ): Tileset3dModelState {
   const groups: { [group: string]: true } = {};
@@ -272,6 +274,7 @@ export function buildModel(
       end: end === null ? Number.POSITIVE_INFINITY : end,
       footprint: row.footprint || undefined,
       pinned: row.tileset || undefined,
+      colorValue: row.colorValue,
     };
     const group = matchGroup(row.identifier, groups, rules.identifierSeparator);
     const target = group === null ? unmatchedByIdentifier : intervalsByGroup;
@@ -336,17 +339,17 @@ export function selectAt(year: number | null, model: Tileset3dModelState, rules:
       return;
     }
     if (active.pinned && items.some((item) => item.id === active.pinned)) {
-      groups[group] = { kind: 'tileset', itemId: active.pinned };
+      groups[group] = { kind: 'tileset', itemId: active.pinned, colorValue: active.colorValue };
       return;
     }
     if (observed) {
-      groups[group] = { kind: 'tileset', itemId: observed.id };
+      groups[group] = { kind: 'tileset', itemId: observed.id, colorValue: active.colorValue };
       return;
     }
     if (rules.beforeFirstObservation === 'earliest') {
       const earliest = earliestObserved(items);
       if (earliest) {
-        groups[group] = { kind: 'tileset', itemId: earliest.id };
+        groups[group] = { kind: 'tileset', itemId: earliest.id, colorValue: active.colorValue };
       }
     } else if (rules.beforeFirstObservation === 'placeholder' && active.footprint) {
       groups[group] = { kind: 'placeholder', key: placeholderKey(active), footprint: active.footprint };

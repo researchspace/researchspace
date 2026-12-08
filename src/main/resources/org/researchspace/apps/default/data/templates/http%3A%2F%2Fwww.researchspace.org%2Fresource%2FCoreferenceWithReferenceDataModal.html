@@ -9,6 +9,14 @@
   set coreferenceDatasets (comma-separated, e.g. "gnd,ulan,wikidata") in the
   including template; coreferenceTypes overrides the types.
 
+  The property linking the record to a reference entry is chosen from the class too
+  (see linkProperty in rsp:CoreferenceWithRDS): crm:P189_approximates for places,
+  crm:P130_shows_features_of for human-made objects, physical things and sites,
+  crm:P1_is_identified_by (an identifier) for everything else, persons, groups and
+  events included. Types and terms (crm:E55_Type, skos:Concept) get skos:mappingRelation:
+  the user chooses the SKOS match (exact, close, broader, narrower, related) per entry.
+  coreferenceLinkProperty overrides it.
+
   The label of the record is looked up around the dialog, not inside it: the
   content of a dialog is shown by the overlay system and does not inherit the
   variables of the surrounding template, so everything it needs is passed
@@ -52,7 +60,23 @@
                                         {{#case "http://www.cidoc-crm.org/cidoc-crm/E27_Site" break=true}}"types": "Place",{{/case}}
                                         {{#case "http://www.cidoc-crm.org/cidoc-crm/E22_Human-Made_Object" break=true}}"types": "Artwork",{{/case}}
                                         {{#case "http://www.cidoc-crm.org/cidoc-crm/E55_Type" break=true}}"types": "Concept",{{/case}}
+                                        {{#case "http://www.w3.org/2004/02/skos/core#Concept" break=true}}"types": "Concept",{{/case}}
                                         {{#case "http://www.cidoc-crm.org/cidoc-crm/E5_Event" break=true}}"types": "Event",{{/case}}
+                                      {{/switch}}
+                                    {{/if}}
+                                    {{#if coreferenceLinkProperty}}
+                                      "linkProperty": "{{coreferenceLinkProperty}}",
+                                    {{else}}
+                                      {{#switch resourceOntologyClass}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E53_Place" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P189_approximates",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E22_Human-Made_Object" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E24_Physical_Human-Made_Thing" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E18_Physical_Thing" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E19_Physical_Object" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E26_Physical_Feature" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E27_Site" break=true}}"linkProperty": "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of",{{/case}}
+                                        {{#case "http://www.cidoc-crm.org/cidoc-crm/E55_Type" break=true}}"linkProperty": "http://www.w3.org/2004/02/skos/core#mappingRelation",{{/case}}
+                                        {{#case "http://www.w3.org/2004/02/skos/core#Concept" break=true}}"linkProperty": "http://www.w3.org/2004/02/skos/core#mappingRelation",{{/case}}
                                       {{/switch}}
                                     {{/if}}
                                     "limit": "100"

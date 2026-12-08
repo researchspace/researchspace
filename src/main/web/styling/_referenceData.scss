@@ -19,10 +19,20 @@
 // Results of rsp:CoreferenceWithRDS: one collapsible card per group of
 // equivalent reference data entries.
 
+// .rds-groups is the holder of the paginated semantic-table. Griddle puts all the cards
+// of a page in one .griddle-custom-row, a wrapping flex row (Table.scss): stack them
+// full width instead. The pager comes below.
 .rds-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  .griddle-custom-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .griddle-footer .pagination {
+    margin: 8px 0 0;
+  }
 }
 
 .rds-label {
@@ -127,6 +137,41 @@
   // overrides the default padding of .collapsible-div-content
   .collapsible-div-content {
     padding: 0 12px 4px 16px;
+  }
+
+  // inline confirmation and feedback of the row and group actions (confirmPanel)
+  &__panel {
+    &--group {
+      padding-top: 12px;
+    }
+
+    &--row {
+      grid-column: 1 / -1;
+    }
+
+    // the panel's boxes bring their own bottom margin
+    .success-documentation-section {
+      align-items: center;
+    }
+  }
+
+  &__panel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: rgba(0, 0, 0, 0.08);
+    }
   }
 
   &__row {

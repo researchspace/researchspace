@@ -52,46 +52,73 @@
   LIMIT 10""" .
   
   _:genid-46355fc8a4b64b9ba125560dd5791488-j3tzfl a <http://spinrdf.org/sp#Query>;
-    <http://spinrdf.org/sp#text> """DELETE {  
-	$subject crm:P1_is_identified_by $value . 
-    $value crm:P1i_identifies $subject . 
-
-    $subject crm:P140i_was_attributed_by ?assignment .
-    <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> crm:P33i_was_used_by ?assignment .
-    $value ?identifierProperty ?identifierValue .
-    ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue .
-    ?assignment ?assignmentProperty ?assignmentValue .
-    ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue .
-    ?timespan ?timespanProperty ?timespanValue .
-    ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue .
-    ?description ?descriptionProperty ?descriptionValue .
-    ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue .
-} WHERE {
-	$subject crm:P1_is_identified_by $value . 
+    <http://spinrdf.org/sp#text> """DELETE {
+    $subject crm:P1_is_identified_by $value .
     $value crm:P1i_identifies $subject .
-      
-    MINUS {?value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
-    ?value a ?ontologyClass .
-  	?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
-    ?value crm:P190_has_symbolic_content ?label .   
+    ?s ?p ?o .
+} WHERE {
+    $subject crm:P1_is_identified_by $value .
+    $value crm:P1i_identifies $subject .
+    MINUS { $value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
+    $value a ?ontologyClass .
+    ?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
+    $value crm:P190_has_symbolic_content ?label .
 
+    # An identifier recorded by the Coreference with reference data dialog (rsp:CoreferenceWithRDS) goes
+    # with its identifier or attribute assignment (E15 / E13), the time-span, the description and their
+    # appellations. Each branch follows the links from $value: no variable bound outside a UNION is used
+    # inside it (Blazegraph would evaluate such a branch on its own, i.e. scan the whole store).
     OPTIONAL {
-      $value crm:P37i_was_assigned_by ?assignment .
-      ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-      BIND(IRI(CONCAT(STR($value), \"/primary_appellation\")) AS ?identifierAppellation)
-      BIND(IRI(CONCAT(STR(?assignment), \"/primary_appellation\")) AS ?assignmentAppellation)
-      BIND(IRI(CONCAT(STR(?assignment), \"/timespan\")) AS ?timespan)
-      BIND(IRI(CONCAT(STR(?timespan), \"/primary_appellation\")) AS ?timespanAppellation)
-      BIND(IRI(CONCAT(STR($value), \"/description\")) AS ?description)
-      BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
-      { $value ?identifierProperty ?identifierValue }
-      UNION { ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue }
-      UNION { ?assignment ?assignmentProperty ?assignmentValue }
-      UNION { ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue }
-      UNION { ?timespan ?timespanProperty ?timespanValue }
-      UNION { ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue }
-      UNION { ?description ?descriptionProperty ?descriptionValue }
-      UNION { ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue }
+      {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        $value ?p ?o .
+        BIND($value AS ?s)
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        $value crm:P1_is_identified_by ?s .
+        ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?s .
+        ?s crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        ?assignment crm:P1_is_identified_by|crm:P4_has_time-span|crm:P67i_is_referred_to_by ?s .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        ?assignment crm:P4_has_time-span|crm:P67i_is_referred_to_by ?node .
+        ?node crm:P1_is_identified_by ?s .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        $value crm:P67i_is_referred_to_by ?s .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?assignment .
+        ?assignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        $value crm:P67i_is_referred_to_by ?node .
+        ?node crm:P1_is_identified_by ?s .
+        ?s ?p ?o .
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?o .
+        ?o crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        $subject crm:P140i_was_attributed_by ?o .
+        BIND($subject AS ?s)
+        BIND(crm:P140i_was_attributed_by AS ?p)
+      } UNION {
+        $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?o .
+        ?o crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
+        <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> crm:P33i_was_used_by ?o .
+        BIND(<http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> AS ?s)
+        BIND(crm:P33i_was_used_by AS ?p)
+      }
     }
 }""" .
   

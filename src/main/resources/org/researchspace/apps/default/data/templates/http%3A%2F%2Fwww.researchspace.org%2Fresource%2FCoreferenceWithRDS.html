@@ -4,8 +4,8 @@
   (config/services/rds-reconciliation.ttl).
 
   Same structure as rsp:ImportFromWikidata - a search, a table of results and an
-  action per result - but nothing is imported: the action records the reference
-  entry as an identifier of the record.
+  action per result - but nothing is imported: the action links the record to the
+  reference entry, with the property that suits the kind of record (linkProperty).
 
   Options:
     viewId       (required) prefix for the ids of the components
@@ -20,6 +20,15 @@
     datasets     (optional) preselected RDS dataset(s), comma-separated,
                  e.g. "gnd" or "gnd,ulan,wikidata"
     limit        (optional) maximum number of results, 20 by default
+    linkProperty (optional) the property linking the record to the entry, chosen by
+                 rsp:CoreferenceWithReferenceDataModal from the class of the record:
+                   crm:P189_approximates       places
+                   crm:P130_shows_features_of  things (human-made objects, physical things, sites)
+                   crm:P1_is_identified_by     persons, groups, events and everything else (default)
+                   skos:mappingRelation        types and terms (concepts): the user chooses the SKOS
+                                               match per entry in a menu (exact, close, broader,
+                                               narrower, related match), passed on as matchProperty
+                                               with matchName / matchLabel for the texts
 
   When types / datasets are not given nothing is preselected, i.e. the search
   is not restricted. All the types and datasets of the service are always
@@ -32,53 +41,136 @@
   search for Place shows Berlin in Wikidata, typed Concept and Place, as Place.
 
   What is saved for every coreference (see the insertPattern below), each new
-  entity with a primary appellation in the shape of the entity/primary_appellation KP:
+  entity with a primary appellation in the shape of the entity/primary_appellation KP.
+  <link> is <record>/coreference/<md5 of the entry IRI>.
 
-    <record> crm:P1_is_identified_by <identifier> .
-    <identifier> a crm:E42_Identifier ;                  # <record>/coreference/<md5 of the entry IRI>
+  The link itself, with linkProperty P1 through an identifier (shown in the record's
+  "Other identifier" field), otherwise directly to the entry IRI:
+
+    <record> crm:P1_is_identified_by <link> .            # P1
+    <link> a crm:E42_Identifier ;
         crm:P190_has_symbolic_content "IRI of the reference entry" ;
         crm:P2_has_type <identifier type of the dataset, e.g. .../vocab/identifier/gnd_id> .
-    <assignment> a crm:E15_Identifier_Assignment ;       # <identifier>/assignment
+
+    <record> crm:P189_approximates <entry IRI> .         # or crm:P130_shows_features_of
+
+  The attribute assignment documenting it (the "local link event"):
+
+    <link>/assignment a crm:E13_Attribute_Assignment ;
         crm:P140_assigned_attribute_to <record> ;
-        crm:P37_assigned <identifier> ;
+        crm:P141_assigned <link> (P1) or <entry IRI> ;
+        crm:P177_assigned_property_of_type <linkProperty> ;
+        crm:P2_has_type <http://www.researchspace.org/resource/vocab/status/verified> ;   # vocab/status: proposed,
+                                                     # verified, rejected, deprecated; a link made by a user is verified
         crm:P14_carried_out_by <logged-in user> ;         # ?__useruri__, as in the entity form records
         crm:P4_has_time-span <timespan> ;                 # crm:E52_Time-Span, P82_at_some_time_within NOW()
         crm:P33_used_specific_technique
             <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .   # crm:E29_Design_or_Procedure
 
-  When the reference entry has a description in RDS, it becomes the description
-  of the identifier, in the shape of the entity/description KP, so that it is
-  shown and edited like any other entity description:
+  With crm:P189_approximates the reference place becomes a place of the system, in the
+  shape the approximates_place KP lists (a class and a primary appellation), labelled with
+  its RDS name and dataset, e.g. "Berlin (GeoNames)"; see the coreferenceLabel field. The
+  appellation is ours, shared by all the records that approximate the place, and a place
+  that already has a primary appellation keeps it:
 
-    <identifier> crm:P67i_is_referred_to_by <description> .
-    <description> a crm:E73_Information_Object ;         # <identifier>/description
+    <record> crm:P189_approximates <entry IRI> .
+    <entry IRI> crm:P189i_is_approximated_by <record> ;
+        a crm:E53_Place ;
+        crm:P1_is_identified_by <http://www.researchspace.org/resource/reference_data/<md5 of the entry IRI>/primary_appellation> .
+    <...>/primary_appellation a crm:E41_Appellation ;
+        crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> ;
+        crm:P190_has_symbolic_content "Berlin (GeoNames)" .
+
+  A concept linked by a SKOS match is added as a skos:Concept labelled only with skos:prefLabel
+  "Painting (AAT)", like the terms of the system, and put in the scheme <http://www.researchspace.org/resource/reference_data>,
+  which marks the concepts this dialog added (removal deletes only those); a concept that already
+  has a skos:prefLabel keeps it and gets no description:
+
+    <record> skos:exactMatch <entry IRI> .               # or closeMatch, broadMatch, narrowMatch, relatedMatch
+    <entry IRI> a skos:Concept ; skos:prefLabel "Painting (AAT)" ;
+        skos:inScheme <http://www.researchspace.org/resource/reference_data> .
+
+  Removing the last link to the place or concept, i.e. when nothing else refers to it,
+  removes its class, labels and description too.
+
+  Coreferences saved before (E15 Identifier Assignment, crm:P37_assigned) are still
+  shown as coreferenced and removed in full.
+
+  The RDS description of an entry is not merged into the record (nor kept on the identifier or
+  the assignment): only a reference place added to the system by a P189 link gets it, as its
+  own description in the shape of the entity/description KP (coreferenceDescription field),
+  unless the place was already in the system (it has a primary appellation of its own) or
+  already has a description; it is removed with the place:
+
+    <entry IRI> crm:P67i_is_referred_to_by <http://www.researchspace.org/resource/reference_data/<md5 of the entry IRI>/description> .
+    <.../description> a crm:E73_Information_Object ;
         crm:P2_has_type <http://www.researchspace.org/resource/vocab/text_type/description> ;
-        crm:P1_is_identified_by <description>/primary_appellation .
-    <description>/primary_appellation a crm:E41_Appellation ;
+        crm:P1_is_identified_by <.../description/primary_appellation> .
+    <.../description/primary_appellation> a crm:E41_Appellation ;
         crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> ;
         crm:P190_has_symbolic_content "description of the reference entry" .
 
-  The "Add coreference" triggers pass the entries as {"iri": ..., "description": ...};
-  the description is written with {{stringify}}, which escapes quotes and line
+  Descriptions that earlier versions put on <link> or <link>/assignment are still removed
+  with the coreference.
+
+  The "Add coreference" triggers pass the entries as {"iri": ..., "name": ..., "description": ...};
+  the name and the description are written with {{stringify}}, which escapes quotes and line
   breaks for the JSON of the event data.
 
-  Nothing is written when the record already has the identifier. "Remove" on a
+  Nothing is written when the record already has the link. "Remove" on a
   coreferenced entry deletes all of the above again, see the deletePattern of the
-  remove form; so does removing the identifier in the "Other identifier" field of
-  the record, see the deletePattern of the entity/identifier KP.
+  remove form; for P1 so does removing the identifier in the "Other identifier" field
+  of the record, see the deletePattern of the entity/identifier KP.
 --]]
+[[!-- The property that links the record to a reference entry (a client-side value: it is passed
+      along with the events of the triggers), crm:P1_is_identified_by when not set. --]]
+[[#*inline "linkProperty"]]{{#if matchProperty}}{{matchProperty}}{{else}}{{#if linkProperty}}{{linkProperty}}{{else}}http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by{{/if}}{{/if}}[[/inline]]
+[[#*inline "linkDescription"]]{{#if matchProperty}}concepts that are the {{matchLabel}} of this concept (skos:{{matchName}}){{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}places this place approximates (crm:P189_approximates){{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}things whose features this record shows (crm:P130_shows_features_of){{else}}identifiers of the record (crm:P1_is_identified_by){{/if}}{{/if}}{{/if}}[[/inline]]
+
+[[!-- Concepts (linkProperty skos:mappingRelation): the user chooses the SKOS mapping relation in a menu,
+      passed on as matchProperty. [[group]] selects the references of the whole group or of the row. --]]
+[[#*inline "matchMenu"]]
+<bs-dropdown-button id='{{viewId}}-[[menuId]]' title='[[title]]' pull-right=true>
+  [[> matchItem menuId=menuId group=group match="exactMatch" label="exact match"]]
+  [[> matchItem menuId=menuId group=group match="closeMatch" label="close match"]]
+  [[> matchItem menuId=menuId group=group match="broadMatch" label="broader concept"]]
+  [[> matchItem menuId=menuId group=group match="narrowMatch" label="narrower concept"]]
+  [[> matchItem menuId=menuId group=group match="relatedMatch" label="related concept"]]
+</bs-dropdown-button>
+[[/inline]]
+[[#*inline "matchItem"]]
+  <mp-event-trigger id='{{viewId}}-[[menuId]]-[[match]]'
+                    type='Component.TemplateUpdate'
+                    targets='["{{viewId}}-coreference-confirm-{{groupIndex}}[[#unless group]]-{{rowIndex}}[[/unless]]"]'
+                    data='{ "references": [[#if group]][{{#each groupMembers}}{{#bind member=(split this "|~|")}}{"iri": "{{member.[1]}}", "name": {{stringify member.[5]}}, "description": {{stringify member.[6]}} }{{/bind}}{{#unless @last}}, {{/unless}}{{/each}}][[else]][{"iri": "{{bindings.0.entry.value}}", "name": {{stringify entry.[5]}}, "description": {{stringify entry.[6]}} }][[/if]],
+                            "matchProperty": "http://www.w3.org/2004/02/skos/core#[[match]]",
+                            "matchName": "[[match]]",
+                            "matchLabel": "[[label]]",
+                            "recordIri": "{{recordIri}}",
+                            {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                            {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
+                            {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                            "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}[[#unless group]]-{{rowIndex}}[[/unless]]",
+                            "viewId": "{{viewId}}"
+                          }'>
+    <bs-menu-item>Add as [[label]]</bs-menu-item>
+  </mp-event-trigger>
+[[/inline]]
+
 [[!-- Everything is inside a client-side template, like in rsp:ImportFromExternalSource:
       the options of the including inline-template are inherited by it. --]]
 <mp-event-target-template-render id='{{viewId}}-coreference-with-rds' template='{{> main}}'>
   <template id='main'>
     <div class="coreference-with-rds">
 
-      [[!-- Confirmation step, filled by the "Add coreference" / "Add all in group" triggers --]]
-      <mp-event-target-template-render id='{{viewId}}-coreference-confirm' template='{{> confirm}}'>
-        <template id='confirm'>
+      [[!-- Confirmation step, shown inline next to the action that asked for it: every row and
+            every group has its own panel (div.rds-group__panel in the group template). The triggers pass the id of
+            their panel as panelId; the forms, the cancel buttons and the proxies of the panel use it,
+            so that several panels can be open at the same time without affecting each other. --]]
+      [[#*inline "confirmPanel"]]
           {{#if references}}
             <div style="border: 1px solid #b7c9ff; background: #f2f6ff; border-radius: 4px; padding: 10px 12px; margin-bottom: 12px;">
-              <semantic-form  id='{{viewId}}-coreference-form'
+              <semantic-form  id='{{panelId}}-form'
                               post-action='event'
                               subject='{{recordIri}}'
                               persistence='{"type": "sparql", "targetInsertGraphIri": "{{#if scheme}}{{scheme}}{{else}}http://www.researchspace.org/resource/g/data{{/if}}", "repository": "{{#if scheme}}authorities{{else}}default{{/if}}"}'
@@ -90,7 +182,9 @@
                                   "minOccurs": "0",
                                   "maxOccurs": "unbound",
                                   "insertPattern": "INSERT {
-                                      $subject crm:P1_is_identified_by ?identifier .
+                                      $subject ?property ?target .
+                                      ?approximatedPlace crm:P189i_is_approximated_by $subject .
+
                                       ?identifier crm:P1i_identifies $subject .
                                       ?identifier a crm:E42_Identifier .
                                       ?identifier crm:P2_has_type ?identifierType .
@@ -100,11 +194,13 @@
                                       ?identifierAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
                                       ?identifierAppellation crm:P190_has_symbolic_content ?content .
 
-                                      ?assignment a crm:E15_Identifier_Assignment .
+                                      ?assignment a crm:E13_Attribute_Assignment .
                                       ?assignment crm:P140_assigned_attribute_to $subject .
                                       $subject crm:P140i_was_attributed_by ?assignment .
-                                      ?assignment crm:P37_assigned ?identifier .
-                                      ?identifier crm:P37i_was_assigned_by ?assignment .
+                                      ?assignment crm:P141_assigned ?target .
+                                      ?identifier crm:P141i_was_assigned_by ?assignment .
+                                      ?assignment crm:P177_assigned_property_of_type ?property .
+                                      ?assignment crm:P2_has_type <http://www.researchspace.org/resource/vocab/status/verified> .
                                       ?assignment crm:P14_carried_out_by ?user .
                                       ?assignment crm:P4_has_time-span ?timespan .
                                       ?assignment crm:P33_used_specific_technique ?procedure .
@@ -128,10 +224,17 @@
                                       ?procedureAppellation crm:P190_has_symbolic_content \"Inline RDS search\" .
                                     } WHERE {
                                       BIND(STR($value) AS ?content)
-                                      BIND(IRI(CONCAT(STR($subject), \"/coreference/\", MD5(?content))) AS ?identifier)
-                                      FILTER NOT EXISTS { $subject crm:P1_is_identified_by ?identifier }
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/primary_appellation\")) AS ?identifierAppellation)
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/assignment\")) AS ?assignment)
+                                      BIND(<[[> linkProperty]]> AS ?property)
+                                      BIND(IRI(CONCAT(STR($subject), \"/coreference/\", MD5(?content))) AS ?link)
+                                      [[!-- P1: the record is identified by an E42 identifier holding the entry IRI;
+                                            otherwise it is linked to the entry IRI itself. ?identifier and its
+                                            appellation stay unbound then, so their triples are not written. --]]
+                                      BIND(IF(?property = crm:P1_is_identified_by, ?link, ?noIdentifier) AS ?identifier)
+                                      BIND(IF(BOUND(?identifier), IRI(CONCAT(STR(?link), \"/primary_appellation\")), ?noIdentifier) AS ?identifierAppellation)
+                                      BIND(COALESCE(?identifier, $value) AS ?target)
+                                      BIND(IF(?property = crm:P189_approximates, $value, ?noPlace) AS ?approximatedPlace)
+                                      FILTER NOT EXISTS { $subject ?property ?target }
+                                      BIND(IRI(CONCAT(STR(?link), \"/assignment\")) AS ?assignment)
                                       BIND(IRI(CONCAT(STR(?assignment), \"/primary_appellation\")) AS ?assignmentAppellation)
                                       BIND(IRI(CONCAT(STR(?assignment), \"/timespan\")) AS ?timespan)
                                       BIND(IRI(CONCAT(STR(?timespan), \"/primary_appellation\")) AS ?timespanAppellation)
@@ -164,46 +267,82 @@
                                       }
                                       BIND(COALESCE(?datasetType, <http://www.researchspace.org/resource/system/vocab/identifier/reference_data_uri>) AS ?identifierType)
                                     }",
-                                  "deletePattern": "DELETE {
-                                      $subject crm:P1_is_identified_by ?identifier .
-                                      $subject crm:P140i_was_attributed_by ?assignment .
-                                      <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> crm:P33i_was_used_by ?assignment .
-                                      ?identifier ?identifierProperty ?identifierValue .
-                                      ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue .
-                                      ?assignment ?assignmentProperty ?assignmentValue .
-                                      ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue .
-                                      ?timespan ?timespanProperty ?timespanValue .
-                                      ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue .
-                                      ?description ?descriptionProperty ?descriptionValue .
-                                      ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue .
-                                    } WHERE {
-                                      BIND(IRI(CONCAT(STR($subject), \"/coreference/\", MD5(STR($value)))) AS ?identifier)
-                                      $subject crm:P1_is_identified_by ?identifier .
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/primary_appellation\")) AS ?identifierAppellation)
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/assignment\")) AS ?assignment)
-                                      BIND(IRI(CONCAT(STR(?assignment), \"/primary_appellation\")) AS ?assignmentAppellation)
-                                      BIND(IRI(CONCAT(STR(?assignment), \"/timespan\")) AS ?timespan)
-                                      BIND(IRI(CONCAT(STR(?timespan), \"/primary_appellation\")) AS ?timespanAppellation)
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/description\")) AS ?description)
-                                      BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
-                                      { ?identifier ?identifierProperty ?identifierValue }
-                                      UNION { ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue }
-                                      UNION { ?assignment ?assignmentProperty ?assignmentValue }
-                                      UNION { ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue }
-                                      UNION { ?timespan ?timespanProperty ?timespanValue }
-                                      UNION { ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue }
-                                      UNION { ?description ?descriptionProperty ?descriptionValue }
-                                      UNION { ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue }
-                                    }"
+                                  "deletePattern": "DELETE { $subject ?linkProperty $value . } WHERE { FILTER(false) }"
                                 },
                                 {
-                                  "id": "coreferenceDescription",
-                                  "label": "Description of the coreference",
+                                  "id": "coreferenceLabel",
+                                  "label": "Label of the reference place or concept",
                                   "xsdDatatype": "xsd:string",
                                   "minOccurs": "0",
                                   "maxOccurs": "unbound",
                                   "insertPattern": "INSERT {
-                                      ?identifier crm:P67i_is_referred_to_by ?description .
+                                      ?place a ?placeClass .
+                                      ?place <http://www.w3.org/2004/02/skos/core#prefLabel> ?prefLabel .
+                                      ?place <http://www.w3.org/2004/02/skos/core#inScheme> ?referenceScheme .
+                                      ?place crm:P1_is_identified_by ?placeAppellation .
+                                      ?placeAppellation crm:P1i_identifies ?place .
+                                      ?placeAppellation a crm:E41_Appellation .
+                                      ?placeAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                      ?placeAppellation crm:P190_has_symbolic_content ?placeLabel .
+                                    } WHERE {
+                                      BIND(<[[> linkProperty]]> AS ?property)
+                                      FILTER(?property IN (crm:P189_approximates, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
+                                      [[!-- a place (crm:E53_Place) with a primary appellation, as the approximates_place KP
+                                            lists places, or, for a SKOS match, a concept with only skos:prefLabel, like the terms
+                                            of the system, in the scheme <http://www.researchspace.org/resource/reference_data> that marks
+                                            the concepts this dialog added (removal deletes only those); a concept that already
+                                            has a label keeps it --]]
+                                      BIND(IF(?property = crm:P189_approximates, crm:E53_Place, <http://www.w3.org/2004/02/skos/core#Concept>) AS ?placeClass)
+                                      BIND(STRBEFORE(STR($value), \"|~|\") AS ?content)
+                                      BIND(STRAFTER(STR($value), \"|~|\") AS ?name)
+                                      FILTER(STRLEN(?content) > 0 && STRLEN(?name) > 0)
+                                      BIND(IRI(?content) AS ?place)
+                                      [[!-- no EXISTS inside an expression: Blazegraph evaluates it before ?place is bound --]]
+                                      OPTIONAL { ?place <http://www.w3.org/2004/02/skos/core#prefLabel> ?existingPrefLabel }
+                                      FILTER(?property = crm:P189_approximates || !BOUND(?existingPrefLabel))
+                                      BIND(IF(?property = crm:P189_approximates, IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/primary_appellation\")), ?noAppellation) AS ?placeAppellation)
+                                      BIND(IF(?property = crm:P189_approximates, ?noScheme, <http://www.researchspace.org/resource/reference_data>) AS ?referenceScheme)
+                                      FILTER NOT EXISTS {
+                                        ?place crm:P1_is_identified_by ?existingAppellation .
+                                        ?existingAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                      }
+                                      OPTIONAL {
+                                        VALUES (?namespace ?datasetName) {
+                                          (\"http://vocab.getty.edu/aat/\" \"AAT\")
+                                          (\"https://resource.swissartresearch.net\" \"BSO\")
+                                          (\"https://sws.geonames.org/\" \"GeoNames\")
+                                          (\"https://d-nb.info/gnd/\" \"GND\")
+                                          (\"https://resource.gta.arch.ethz.ch/\" \"GRP\")
+                                          (\"http://id.loc.gov/authorities/names/\" \"LCNAF\")
+                                          (\"https://recherche.sik-isea.ch/\" \"SIKART\")
+                                          (\"http://data.culture.fr/thesaurus/resource/ark:/67717/T96-\" \"ThesArchEsp\")
+                                          (\"http://data.culture.fr/thesaurus/resource/ark:/67717/T69-\" \"ThesObjMob\")
+                                          (\"http://vocab.getty.edu/ulan/\" \"ULAN\")
+                                          (\"http://www.wikidata.org/entity/\" \"Wikidata\")
+                                        }
+                                        FILTER(STRSTARTS(?content, ?namespace))
+                                      }
+                                      BIND(IF(BOUND(?datasetName), CONCAT(?name, \" (\", ?datasetName, \")\"), ?name) AS ?placeLabel)
+                                      BIND(IF(?property = crm:P189_approximates, ?noPrefLabel, ?placeLabel) AS ?prefLabel)
+                                    }",
+                                  "deletePattern": "DELETE {
+                                      ?place crm:P1_is_identified_by ?placeAppellation .
+                                      ?placeAppellation ?placeAppellationProperty ?placeAppellationValue .
+                                    } WHERE {
+                                      BIND(IRI(STRBEFORE(STR($value), \"|~|\")) AS ?place)
+                                      BIND(IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(STRBEFORE(STR($value), \"|~|\")), \"/primary_appellation\")) AS ?placeAppellation)
+                                      ?place crm:P1_is_identified_by ?placeAppellation .
+                                      ?placeAppellation ?placeAppellationProperty ?placeAppellationValue .
+                                    }"
+                                },
+                                {
+                                  "id": "coreferenceDescription",
+                                  "label": "Description of the reference place or concept",
+                                  "xsdDatatype": "xsd:string",
+                                  "minOccurs": "0",
+                                  "maxOccurs": "unbound",
+                                  "insertPattern": "INSERT {
+                                      ?place crm:P67i_is_referred_to_by ?description .
                                       ?description a crm:E73_Information_Object .
                                       ?description crm:P2_has_type <http://www.researchspace.org/resource/vocab/text_type/description> .
                                       ?description crm:P1_is_identified_by ?descriptionAppellation .
@@ -211,23 +350,41 @@
                                       ?descriptionAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
                                       ?descriptionAppellation crm:P190_has_symbolic_content ?text .
                                     } WHERE {
+                                      FILTER(<[[> linkProperty]]> IN (crm:P189_approximates, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
                                       BIND(STRBEFORE(STR($value), \"|~|\") AS ?content)
                                       BIND(STRAFTER(STR($value), \"|~|\") AS ?text)
                                       FILTER(STRLEN(?content) > 0 && STRLEN(?text) > 0)
-                                      BIND(IRI(CONCAT(STR($subject), \"/coreference/\", MD5(?content))) AS ?identifier)
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/description\")) AS ?description)
+                                      BIND(IRI(?content) AS ?place)
+                                      BIND(IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/description\")) AS ?description)
                                       BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
-                                      FILTER NOT EXISTS { ?identifier crm:P67i_is_referred_to_by ?description }
+                                      FILTER NOT EXISTS {
+                                        ?place crm:P67i_is_referred_to_by ?existingDescription .
+                                        ?existingDescription crm:P2_has_type <http://www.researchspace.org/resource/vocab/text_type/description> .
+                                      }
+                                      [[!-- only a place this dialog adds: one already in the system, with a primary
+                                            appellation of its own, is left as it is (like its label) --]]
+                                      BIND(IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/primary_appellation\")) AS ?ourAppellation)
+                                      [[!-- a concept already in the system has a skos:prefLabel that is not ours --]]
+                                      [[!-- no EXISTS inside an expression (Blazegraph evaluates it wrongly): OPTIONAL and BOUND --]]
+                                      OPTIONAL { ?place crm:P1_is_identified_by ?ourAppellation . BIND(true AS ?hasOurAppellation) }
+                                      OPTIONAL { ?place <http://www.w3.org/2004/02/skos/core#inScheme> <http://www.researchspace.org/resource/reference_data> . BIND(true AS ?inReferenceScheme) }
+                                      OPTIONAL { ?place <http://www.w3.org/2004/02/skos/core#prefLabel> ?anyPrefLabel }
+                                      FILTER(BOUND(?hasOurAppellation) || BOUND(?inReferenceScheme) || !BOUND(?anyPrefLabel))
+                                      FILTER NOT EXISTS {
+                                        ?place crm:P1_is_identified_by ?ownAppellation .
+                                        ?ownAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                        FILTER(?ownAppellation != ?ourAppellation)
+                                      }
                                     }",
                                   "deletePattern": "DELETE {
-                                      ?identifier crm:P67i_is_referred_to_by ?description .
+                                      ?place crm:P67i_is_referred_to_by ?description .
                                       ?description ?descriptionProperty ?descriptionValue .
                                       ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue .
                                     } WHERE {
-                                      BIND(IRI(CONCAT(STR($subject), \"/coreference/\", MD5(STRBEFORE(STR($value), \"|~|\")))) AS ?identifier)
-                                      BIND(IRI(CONCAT(STR(?identifier), \"/description\")) AS ?description)
+                                      BIND(IRI(STRBEFORE(STR($value), \"|~|\")) AS ?place)
+                                      BIND(IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(STRBEFORE(STR($value), \"|~|\")), \"/description\")) AS ?description)
                                       BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
-                                      ?identifier crm:P67i_is_referred_to_by ?description .
+                                      ?place crm:P67i_is_referred_to_by ?description .
                                       { ?description ?descriptionProperty ?descriptionValue }
                                       UNION { ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue }
                                     }"
@@ -235,21 +392,23 @@
                               ]'>
 
                 [[!-- no selectPattern + force-defaults: the values below are always treated as new and inserted on save.
-                      The form refuses fields without both an insertPattern and a deletePattern, hence the deletePatterns above.
-                      A description is passed as "IRI|~|description" (an IRI cannot contain "|"); entries
-                      without a description are passed with an empty one and skipped by the insertPattern. --]]
+                      The form refuses fields without both an insertPattern and a deletePattern, hence the deletePatterns above;
+                      they never run here (removal: the remove form below).
+                      A name or description is passed as "IRI|~|text" (an IRI cannot contain "|"); entries
+                      without one are passed with an empty text and skipped by the insertPatterns. --]]
                 <semantic-form-hidden-input for='coreference' default-values='[{{#each references}}"{{iri}}"{{#unless @last}}, {{/unless}}{{/each}}]' force-defaults=true></semantic-form-hidden-input>
+                <semantic-form-hidden-input for='coreferenceLabel' default-values='[{{#each references}}{{stringify (concat iri "|~|" name)}}{{#unless @last}}, {{/unless}}{{/each}}]' force-defaults=true></semantic-form-hidden-input>
                 <semantic-form-hidden-input for='coreferenceDescription' default-values='[{{#each references}}{{stringify (concat iri "|~|" description)}}{{#unless @last}}, {{/unless}}{{/each}}]' force-defaults=true></semantic-form-hidden-input>
 
                 <div style="font-weight: 600; margin-bottom: 6px;">
                   Add coreference to {{#if recordLabel}}“{{recordLabel}}”{{else}}<mp-label iri='{{recordIri}}'></mp-label>{{/if}}
                 </div>
-                <div style="margin-bottom: 4px;">The following reference entries will be recorded as identifiers of the record, with their description:</div>
+                <div style="margin-bottom: 4px;">The following reference entries will be recorded as [[> linkDescription]]; the link is documented by a verified attribute assignment.{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}} Each reference place is added to the system with its RDS name and description.{{/if}}{{#if matchProperty}} Each reference concept is added to the system with its RDS name and description.{{/if}}</div>
                 <ul style="margin: 0 0 8px; padding-left: 18px;">
                   {{#each references}}
                     <li class="rds-confirm__entry">
                       <a class="text-link-action" target="_blank" href="{{iri}}" title="{{iri}}">{{iri}}</a>
-                      {{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}
+                      {{#if (eq ../linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}{{#if ../matchProperty}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}
                     </li>
                   {{/each}}
                 </ul>
@@ -261,75 +420,176 @@
                   <mp-event-trigger id='{{viewId}}-coreference-cancel-trigger'
                                     type='Component.TemplateUpdate'
                                     data='{}'
-                                    targets='["{{viewId}}-coreference-confirm"]'>
+                                    targets='["{{panelId}}"]'>
                     <button type="button" class="btn btn-default">Cancel</button>
                   </mp-event-trigger>
                 </div>
               </semantic-form>
+              [[!-- after saving: refresh the coreference states of the rows and group headers, and
+                    the form of the record on the page the dialog was opened from
+                    (rsp:SimpleCollectionBrowser, <record IRI>-record-form-refresh), in the background,
+                    then replace this panel with a message; the RDS result query is not re-run.
+                    The refresh proxy comes first, before the message unmounts both. --]]
+              <mp-event-proxy id='{{panelId}}-added-refresh-proxy'
+                              on-event-source='{{panelId}}-form'
+                              on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
+                              proxy-event-type='Component.Refresh'
+                              proxy-targets='["{{viewId}}-coreference-status", "{{recordIri}}-record-form-refresh"]'
+              ></mp-event-proxy>
+              <mp-event-proxy id='{{panelId}}-added-message-proxy'
+                              on-event-source='{{panelId}}-form'
+                              on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
+                              proxy-event-type='Component.TemplateUpdate'
+                              proxy-targets='["{{panelId}}"]'
+                              data='{"added": "true", "panelId": "{{panelId}}", "matchProperty": "{{matchProperty}}", "matchName": "{{matchName}}", "matchLabel": "{{matchLabel}}"{{#if linkProperty}}, "linkProperty": "{{linkProperty}}"{{/if}} }'
+              ></mp-event-proxy>
             </div>
           {{/if}}
 
-          [[!-- Removal of a coreference. The subject of this form is the identifier, not the
-                record: its delete button runs the deletePattern below, which removes the
-                identifier, the identifier assignment, the time-span and their appellations,
-                i.e. everything the insertPattern above has added, and nothing of the record
-                besides its links to them. The shared "Inline RDS search" procedure is kept. --]]
-          {{#if removeIdentifier}}
+          [[!-- Removal of a coreference. The subject of this form is the link IRI
+                <record>/coreference/<md5 of the entry IRI> (the identifier for P1 links made here),
+                never the record: the delete button of a form also removes the set items and
+                the LDP resource of its subject, and announces the subject as removed. The only
+                field holds the entry IRI; its deletePattern (the one of the "coreference" field
+                above, with the record taken from the link IRI) removes the link of the record to
+                the entry (the identifier for P1, the direct P189 / P130 triple otherwise), the
+                attribute assignment, the time-span, the description and their appellations, and
+                the reference place it added once nothing else refers to it, i.e. everything the
+                insertPatterns above have added, and nothing of the record besides its links to
+                them. The shared "Inline RDS search" procedure is kept. It removes links saved
+                before the attribute assignments too (E15 identifier assignments), and
+                identifiers holding the entry IRI that were entered by hand. --]]
+          {{#if removals}}
             <div style="border: 1px solid #f0c2c2; background: #fdf3f3; border-radius: 4px; padding: 10px 12px; margin-bottom: 12px;">
-              <semantic-form  id='{{viewId}}-coreference-remove-form'
+              <semantic-form  id='{{panelId}}-remove-form'
                               post-action='event'
-                              subject='{{removeIdentifier}}'
+                              subject='{{removals.0.link}}'
                               persistence='{"type": "sparql", "targetInsertGraphIri": "{{#if scheme}}{{scheme}}{{else}}http://www.researchspace.org/resource/g/data{{/if}}", "repository": "{{#if scheme}}authorities{{else}}default{{/if}}"}'
                               fields='[
                                 {
-                                  "id": "coreferenceOf",
-                                  "label": "Coreference of",
+                                  "id": "coreferenceRemove",
+                                  "label": "Coreference",
                                   "xsdDatatype": "xsd:anyURI",
                                   "minOccurs": "0",
-                                  "maxOccurs": "unbound",
-                                  "selectPattern": "SELECT ?value WHERE { ?value crm:P1_is_identified_by $subject . }",
-                                  "insertPattern": "INSERT { $value crm:P1_is_identified_by $subject . } WHERE {}",
-                                  "deletePattern": "DELETE {
-                                      $value crm:P1_is_identified_by $subject .
-                                      $value crm:P140i_was_attributed_by ?assignment .
-                                      <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> crm:P33i_was_used_by ?assignment .
-                                      $subject ?identifierProperty ?identifierValue .
-                                      ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue .
-                                      ?assignment ?assignmentProperty ?assignmentValue .
-                                      ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue .
-                                      ?timespan ?timespanProperty ?timespanValue .
-                                      ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue .
-                                      ?description ?descriptionProperty ?descriptionValue .
-                                      ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue .
-                                    } WHERE {
-                                      $value crm:P1_is_identified_by $subject .
-                                      BIND(IRI(CONCAT(STR($subject), \"/primary_appellation\")) AS ?identifierAppellation)
-                                      BIND(IRI(CONCAT(STR($subject), \"/assignment\")) AS ?assignment)
-                                      BIND(IRI(CONCAT(STR(?assignment), \"/primary_appellation\")) AS ?assignmentAppellation)
-                                      BIND(IRI(CONCAT(STR(?assignment), \"/timespan\")) AS ?timespan)
-                                      BIND(IRI(CONCAT(STR(?timespan), \"/primary_appellation\")) AS ?timespanAppellation)
-                                      BIND(IRI(CONCAT(STR($subject), \"/description\")) AS ?description)
-                                      BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
-                                      { $subject ?identifierProperty ?identifierValue }
-                                      UNION { ?identifierAppellation ?identifierAppellationProperty ?identifierAppellationValue }
-                                      UNION { ?assignment ?assignmentProperty ?assignmentValue }
-                                      UNION { ?assignmentAppellation ?assignmentAppellationProperty ?assignmentAppellationValue }
-                                      UNION { ?timespan ?timespanProperty ?timespanValue }
-                                      UNION { ?timespanAppellation ?timespanAppellationProperty ?timespanAppellationValue }
-                                      UNION { ?description ?descriptionProperty ?descriptionValue }
-                                      UNION { ?descriptionAppellation ?descriptionAppellationProperty ?descriptionAppellationValue }
+                                  "maxOccurs": "1",
+                                  "selectPattern": "SELECT ?value WHERE { BIND(<{{removals.0.entry}}> AS ?value) }",
+                                  "insertPattern": "INSERT { $subject crm:P141_assigned $value . } WHERE { FILTER(false) }",
+                                  "deletePattern": "DELETE { ?s ?p ?o . } WHERE {
+                                      [[!-- Every branch starts from constant IRIs (record, link, entry and reference
+                                            place, filled in by this template, one group per link removed), so each one is an index lookup.
+                                            Variables bound by BIND outside a UNION are not used inside it: Blazegraph
+                                            then evaluates the branch on its own, i.e. scans the whole store per
+                                            branch (the previous version took 7 s on 75 000 triples). --]]
+                                      {{#each removals}}
+                                      {
+                                      {
+                                        [[!-- the nodes of the link: identifier (P1 links made here), attribute or
+                                              identifier assignment, time-span, description (earlier versions) --]]
+                                        VALUES ?s { <{{link}}> <{{link}}/primary_appellation>
+                                                    <{{link}}/assignment> <{{link}}/assignment/primary_appellation>
+                                                    <{{link}}/assignment/timespan> <{{link}}/assignment/timespan/primary_appellation>
+                                                    <{{link}}/description> <{{link}}/description/primary_appellation> }
+                                        ?s ?p ?o .
+                                      } UNION {
+                                        [[!-- the direct link of the record to the entry, and its inverse --]]
+                                        VALUES ?p { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                        <{{../recordIri}}> ?p <{{entry}}> .
+                                        BIND(<{{../recordIri}}> AS ?s)
+                                        BIND(<{{entry}}> AS ?o)
+                                      } UNION {
+                                        <{{entry}}> crm:P189i_is_approximated_by <{{../recordIri}}> .
+                                        BIND(<{{entry}}> AS ?s)
+                                        BIND(crm:P189i_is_approximated_by AS ?p)
+                                        BIND(<{{../recordIri}}> AS ?o)
+                                      } UNION {
+                                        [[!-- the back-links to the assignment --]]
+                                        VALUES (?s ?p) { (<{{../recordIri}}> crm:P140i_was_attributed_by)
+                                                         (<http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> crm:P33i_was_used_by) }
+                                        ?s ?p <{{link}}/assignment> .
+                                        BIND(<{{link}}/assignment> AS ?o)
+                                      } UNION {
+                                        [[!-- identifiers holding the entry IRI, also those entered by hand (other IRIs):
+                                              the link from the record, the identifier and its primary appellation --]]
+                                        <{{../recordIri}}> crm:P1_is_identified_by ?o .
+                                        ?o a crm:E42_Identifier .
+                                        ?o crm:P190_has_symbolic_content ?content .
+                                        FILTER(STR(?content) = \"{{entry}}\")
+                                        BIND(<{{../recordIri}}> AS ?s)
+                                        BIND(crm:P1_is_identified_by AS ?p)
+                                      } UNION {
+                                        <{{../recordIri}}> crm:P1_is_identified_by ?s .
+                                        ?s a crm:E42_Identifier .
+                                        ?s crm:P190_has_symbolic_content ?content .
+                                        FILTER(STR(?content) = \"{{entry}}\")
+                                        ?s ?p ?o .
+                                      } UNION {
+                                        <{{../recordIri}}> crm:P1_is_identified_by ?identifier .
+                                        ?identifier a crm:E42_Identifier .
+                                        ?identifier crm:P190_has_symbolic_content ?content .
+                                        FILTER(STR(?content) = \"{{entry}}\")
+                                        ?identifier crm:P1_is_identified_by ?s .
+                                        ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                        ?s ?p ?o .
+                                      } UNION {
+                                        [[!-- the reference place a P189 link added, once nothing else refers to it:
+                                              its class only when it has our appellation (a place that was already
+                                              in the system keeps its class) --]]
+                                        <{{../recordIri}}> crm:P189_approximates <{{entry}}> .
+                                        <{{entry}}> crm:P1_is_identified_by <{{placeBase}}/primary_appellation> .
+                                        FILTER NOT EXISTS {
+                                          ?referrer ?referringProperty <{{entry}}> .
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                        }
+                                        VALUES (?s ?p ?o) { (<{{entry}}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> crm:E53_Place) }
+                                      } UNION {
+                                        [[!-- the reference concept a SKOS match added (in the reference_data scheme), once nothing
+                                              else refers to it: its class, its skos:prefLabel and the scheme --]]
+                                        VALUES ?addedBy { <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                        <{{../recordIri}}> ?addedBy <{{entry}}> .
+                                        <{{entry}}> <http://www.w3.org/2004/02/skos/core#inScheme> <http://www.researchspace.org/resource/reference_data> .
+                                        FILTER NOT EXISTS {
+                                          ?referrer ?referringProperty <{{entry}}> .
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                        }
+                                        VALUES ?p { <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://www.w3.org/2004/02/skos/core#inScheme> }
+                                        <{{entry}}> ?p ?o .
+                                        FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> || ?o = <http://www.w3.org/2004/02/skos/core#Concept>)
+                                        FILTER(?p != <http://www.w3.org/2004/02/skos/core#inScheme> || ?o = <http://www.researchspace.org/resource/reference_data>)
+                                        BIND(<{{entry}}> AS ?s)
+                                      } UNION {
+                                        [[!-- ...and its appellation and description, ours, with the links to them --]]
+                                        VALUES ?addedBy { crm:P189_approximates <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                        <{{../recordIri}}> ?addedBy <{{entry}}> .
+                                        FILTER NOT EXISTS {
+                                          ?referrer ?referringProperty <{{entry}}> .
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                        }
+                                        {
+                                          VALUES ?s { <{{placeBase}}/primary_appellation> <{{placeBase}}/description> <{{placeBase}}/description/primary_appellation> }
+                                          ?s ?p ?o .
+                                        } UNION {
+                                          VALUES (?p ?o) { (crm:P1_is_identified_by <{{placeBase}}/primary_appellation>)
+                                                           (crm:P67i_is_referred_to_by <{{placeBase}}/description>) }
+                                          <{{entry}}> ?p ?o .
+                                          BIND(<{{entry}}> AS ?s)
+                                        }
+                                      }
+                                      }
+                                      {{#unless @last}}UNION{{/unless}}
+                                      {{/each}}
                                     }"
                                 }
                               ]'>
 
-                <semantic-form-hidden-input for='coreferenceOf'></semantic-form-hidden-input>
+                <semantic-form-hidden-input for='coreferenceRemove'></semantic-form-hidden-input>
 
                 <div style="font-weight: 600; margin-bottom: 6px;">
                   Remove coreference of {{#if recordLabel}}“{{recordLabel}}”{{else}}<mp-label iri='{{recordIri}}'></mp-label>{{/if}}
                 </div>
                 <div style="margin-bottom: 8px;">
-                  The identifier <a class="text-link-action" target="_blank" href="{{entry}}" title="{{entry}}">{{entry}}</a>
-                  with its description and the record of its assignment will be deleted.
+                  {{#if removals.[1]}}The links to{{else}}The link to{{/if}}
+                  {{#each removals}}<a class="text-link-action" target="_blank" href="{{entry}}" title="{{entry}}">{{entry}}</a>{{#unless @last}}, {{/unless}}{{/each}}
+                  with {{#if removals.[1]}}their{{else}}its{{/if}} description and the record of {{#if removals.[1]}}their{{else}}its{{/if}} assignment will be deleted.
                 </div>
 
                 <semantic-form-errors></semantic-form-errors>
@@ -339,11 +599,29 @@
                   <mp-event-trigger id='{{viewId}}-coreference-remove-cancel-trigger'
                                     type='Component.TemplateUpdate'
                                     data='{}'
-                                    targets='["{{viewId}}-coreference-confirm"]'>
+                                    targets='["{{panelId}}"]'>
                     <button type="button" class="btn btn-default">Cancel</button>
                   </mp-event-trigger>
                 </div>
               </semantic-form>
+              [[!-- after saving: refresh the coreference states of the rows and group headers, and
+                    the form of the record on the page the dialog was opened from
+                    (rsp:SimpleCollectionBrowser, <record IRI>-record-form-refresh), in the background,
+                    then replace this panel with a message; the RDS result query is not re-run.
+                    The refresh proxy comes first, before the message unmounts both. --]]
+              <mp-event-proxy id='{{panelId}}-removed-refresh-proxy'
+                              on-event-source='{{panelId}}-remove-form'
+                              on-event-types='["Form.ResourceRemoved"]'
+                              proxy-event-type='Component.Refresh'
+                              proxy-targets='["{{viewId}}-coreference-status", "{{recordIri}}-record-form-refresh"]'
+              ></mp-event-proxy>
+              <mp-event-proxy id='{{panelId}}-removed-message-proxy'
+                              on-event-source='{{panelId}}-remove-form'
+                              on-event-types='["Form.ResourceRemoved"]'
+                              proxy-event-type='Component.TemplateUpdate'
+                              proxy-targets='["{{panelId}}"]'
+                              data='{"removed": "true", "panelId": "{{panelId}}"{{#if linkProperty}}, "linkProperty": "{{linkProperty}}"{{/if}} }'
+              ></mp-event-proxy>
             </div>
           {{/if}}
 
@@ -355,9 +633,14 @@
               <div style="flex: 1;">
                 <div class="success-documentation-section-title">Coreference added</div>
                 <div class="success-documentation-section-content">
-                  It is listed under “Other identifier” when the record is opened again.
+                  {{#if matchProperty}}The concept is now linked to the reference entry as its {{matchLabel}} (skos:{{matchName}}).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}The place now approximates the reference entry (crm:P189_approximates).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}The record now shows features of the reference entry (crm:P130_shows_features_of).{{else}}It is listed under “Other identifier” in the record's form, which has been refreshed.{{/if}}{{/if}}{{/if}}
                 </div>
               </div>
+              <mp-event-trigger id='{{panelId}}-added-dismiss-trigger' type='Component.TemplateUpdate' data='{}' targets='["{{panelId}}"]'>
+                <button type="button" class="rds-group__panel-close" title="Close this message" aria-label="Close this message">
+                  <rs-icon icon-type="rounded" icon-name="close" symbol="true"></rs-icon>
+                </button>
+              </mp-event-trigger>
             </div>
           {{/if}}
 
@@ -369,42 +652,18 @@
               <div style="flex: 1;">
                 <div class="success-documentation-section-title">Coreference removed</div>
                 <div class="success-documentation-section-content">
-                  The identifier and the record of its assignment have been deleted.
+                  The link and the record of its assignment have been deleted.
                 </div>
               </div>
+              <mp-event-trigger id='{{panelId}}-removed-dismiss-trigger' type='Component.TemplateUpdate' data='{}' targets='["{{panelId}}"]'>
+                <button type="button" class="rds-group__panel-close" title="Close this message" aria-label="Close this message">
+                  <rs-icon icon-type="rounded" icon-name="close" symbol="true"></rs-icon>
+                </button>
+              </mp-event-trigger>
             </div>
           {{/if}}
-        </template>
-      </mp-event-target-template-render>
+      [[/inline]]
 
-      [[!-- after saving: replace the confirmation step with a message and refresh the coreference
-           states of the rows and group headers; the RDS result query is not re-run --]]
-      <mp-event-proxy id='{{viewId}}-coreference-added-message-proxy'
-                      on-event-source='{{viewId}}-coreference-form'
-                      on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
-                      proxy-event-type='Component.TemplateUpdate'
-                      proxy-targets='["{{viewId}}-coreference-confirm"]'
-                      data='{"added": "true"}'
-      ></mp-event-proxy>
-      <mp-event-proxy id='{{viewId}}-coreference-added-refresh-proxy'
-                      on-event-source='{{viewId}}-coreference-form'
-                      on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
-                      proxy-event-type='Component.Refresh'
-                      proxy-targets='["{{viewId}}-coreference-status"]'
-      ></mp-event-proxy>
-      <mp-event-proxy id='{{viewId}}-coreference-removed-message-proxy'
-                      on-event-source='{{viewId}}-coreference-remove-form'
-                      on-event-types='["Form.ResourceRemoved"]'
-                      proxy-event-type='Component.TemplateUpdate'
-                      proxy-targets='["{{viewId}}-coreference-confirm"]'
-                      data='{"removed": "true"}'
-      ></mp-event-proxy>
-      <mp-event-proxy id='{{viewId}}-coreference-removed-refresh-proxy'
-                      on-event-source='{{viewId}}-coreference-remove-form'
-                      on-event-types='["Form.ResourceRemoved"]'
-                      proxy-event-type='Component.Refresh'
-                      proxy-targets='["{{viewId}}-coreference-status"]'
-      ></mp-event-proxy>
 
       <semantic-search>
         [[!-- One reconciliation query. The type and dataset inputs are optional and
@@ -463,7 +722,9 @@
                                                 "maxOccurs": "1",
                                                 "valueSetPattern": "SELECT ?value (STRAFTER(MAX(CONCAT(STR(?rank), \"|\", ?shownLabel)), \"|\") AS ?label) WHERE { VALUES(?value ?optionLabel ?rank) { {{#if datasets}}(\"{{datasets}}\" \"{{datasets}}\" 0) {{/if}}(\"aat\" \"AAT\" 1) (\"bso\" \"BSO\" 1) (\"geonames\" \"GeoNames\" 1) (\"gnd\" \"GND\" 1) (\"grp\" \"GRP\" 1) (\"lcnaf\" \"LCNAF\" 1) (\"sikart\" \"SIKART\" 1) (\"thesarchesp\" \"ThesArchEsp\" 1) (\"thesobjmob\" \"ThesObjMob\" 1) (\"ulan\" \"ULAN\" 1) (\"wikidata\" \"Wikidata\" 1) } BIND(IF(?rank = 0, UCASE(REPLACE(?optionLabel, \",\", \", \")), ?optionLabel) AS ?shownLabel) } GROUP BY ?value ORDER BY ?value"
                                               }
-                                            ]'>
+                                            ]'
+                                    search-on-change='["typeInput", "datasetInput"]'>
+          [[!-- once searched, changing (or clearing) the type or the dataset runs the search again --]]
 
           <div style="display: flex; align-items: flex-start; gap: 10px; width: 100%; flex-wrap: wrap;">
             <div style="flex: 2; min-width: 240px;">
@@ -492,8 +753,9 @@
                         being position|~|IRI|~|dataset|~|record id|~|is reference|~|name|~|description.
                         GROUP_CONCAT has no defined order, so each entry starts with its
                         position in the response, zero-padded to 4 digits, and the
-                        template sorts the entries by it with the sort helper. --]]
-                  <semantic-query id='{{viewId}}-coreference-result-query'
+                        template sorts the entries by it with the sort helper. The groups are paged, 5 per page;
+                        the row status refreshes (Component.Refresh) keep the current page. --]]
+                  <semantic-table id='{{viewId}}-coreference-result-query'
                                   query='SELECT ?reference
                                                 (MAX(?score) AS ?groupScore)
                                                 (MIN(?ordinal) AS ?groupOrdinal)
@@ -525,187 +787,310 @@
                                          }
                                          GROUP BY ?reference
                                          ORDER BY ?groupOrdinal'
-                                  template='{{> groups}}'
-                                  no-result-template='{{> noResults}}'>
+                                  tuple-template='{{> group}}'
+                                  no-result-template='{{> noResults}}'
+                                  number-of-displayed-rows=5
+                                  show-labels=false
+                                  prefetch-labels=false
+                                  class-name='rds-groups'
+                                  options='{"showFilter": false, "showTableHeading": false, "enableSort": false}'>
 
                     <template id='noResults'>
                       <div style="padding: 10px 0;">No matching reference entries found.</div>
                     </template>
 
-                    <template id='groups'>
-                      <div class="rds-groups">
-                        {{#each bindings}}
-                          {{#bind viewId=../viewId recordIri=../recordIri recordLabel=../recordLabel scheme=../scheme groupIndex=@index
-                                  entryCount=entries.value groupMembers=(sort (split members.value "|#|"))}}
-                            <div class="rds-group {{#if (eq groupMatch.value 'true')}}rds-group--match{{else}}rds-group--candidate{{/if}}">
+                    [[!-- one group (one row of the paginated results table); the row's variables are
+                          merged over the dialog's, so viewId, recordIri etc. resolve directly --]]
+                    <template id='group'>
+                      {{#bind viewId=viewId recordIri=recordIri recordLabel=recordLabel scheme=scheme linkProperty=linkProperty groupIndex=__semanticTableIndex.value
+                              entryCount=entries.value groupMembers=(sort (split members.value "|#|"))}}
+                        <div class="rds-group {{#if (eq groupMatch.value 'true')}}rds-group--match{{else}}rds-group--candidate{{/if}}">
 
-                              [[!-- outside the trigger, so that a click does not fold or unfold the group --]]
-                              {{#if (eq entryCount "1")}}
-                              {{else}}
-                                <div class="rds-group__add-all">
-                                  <mp-event-trigger id='{{viewId}}-add-all-coreferences-trigger-{{groupIndex}}'
-                                                    type='Component.TemplateUpdate'
-                                                    targets='["{{viewId}}-coreference-confirm"]'
-                                                    data='{ "references": [{{#each groupMembers}}{{#bind member=(split this "|~|")}}{"iri": "{{member.[1]}}", "description": {{stringify member.[6]}} }{{/bind}}{{#unless @last}}, {{/unless}}{{/each}}],
-                                                            "recordIri": "{{recordIri}}",
-                                                            {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
-                                                            {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                            "viewId": "{{viewId}}"
-                                                          }'>
-                                    <button class="btn btn-default btn-sm" title="Record all the entries of this group as identifiers of the record">Add all in group</button>
-                                  </mp-event-trigger>
-                                </div>
-                              {{/if}}
-
-                              <mp-collapsible-div expanded='false' class-name='rds-group__collapsible'>
-                                <mp-collapsible-div-trigger>
-                                  <div class="rds-group__header">
-                                    <strong class="rds-group__type">{{groupType.value}}</strong>
-                                    <span>{{entryCount}} equivalent {{#if (eq entryCount "1")}}entry{{else}}entries{{/if}}</span>
-                                    <span>score {{toFixed groupScore.value 1}}</span>
-                                    {{#if (eq groupMatch.value "true")}}
-                                      <span class="rds-label rds-label--match">confident match</span>
-                                    {{else}}
-                                      <span class="rds-label rds-label--candidate">candidate</span>
-                                    {{/if}}
-
-                                    [[!-- how many entries of the group the record already has as identifiers --]]
-                                    <mp-event-target-refresh id='{{viewId}}-coreference-status'>
-                                      <semantic-context repository='{{#if scheme}}authorities{{else}}default{{/if}}'>
-                                        <semantic-query query='SELECT (COUNT(DISTINCT ?content) AS ?done) WHERE {
-                                                                 VALUES ?content { {{#each groupMembers}}"{{lookup (split this "|~|") 1}}" {{/each}} }
+                          [[!-- outside the trigger, so that a click does not fold or unfold the group --]]
+                          {{#if (eq entryCount "1")}}
+                          {{else}}
+                            <div class="rds-group__add-all">
+                              [[!-- refreshed with the row states: "Add all in group" until every entry of the
+                                    group is linked to the record, then "Remove all in group". The query gives the
+                                    linked entries with their link and reference place IRIs, and their number. Each
+                                    UNION branch starts from the constant record IRI (see the remove form). --]]
+                              <mp-event-target-refresh id='{{viewId}}-coreference-status'>
+                                <semantic-context repository='{{#if scheme}}authorities{{else}}default{{/if}}'>
+                                  <semantic-query query='SELECT ?entry ?link ?placeBase ?total WHERE {
+                                                           {
+                                                             SELECT (COUNT(DISTINCT ?linked) AS ?total) WHERE {
+                                                               VALUES ?linked { {{#each groupMembers}}<{{lookup (split this "|~|") 1}}> {{/each}} }
+                                                               {
                                                                  <{{recordIri}}> crm:P1_is_identified_by ?identifier .
                                                                  ?identifier a crm:E42_Identifier .
                                                                  ?identifier crm:P190_has_symbolic_content ?content .
-                                                               }'
-                                                        template='{{> groupStatus}}'>
-                                          <template id='groupStatus'>
-                                            {{#if (eq bindings.0.done.value "0")}}
-                                            {{else}}
-                                              {{#if (eq bindings.0.done.value entryCount)}}
-                                                <span class="rds-label rds-label--coreferenced">All coreferenced ✓</span>
-                                              {{else}}
-                                                <span class="rds-label rds-label--coreferenced">{{bindings.0.done.value}} of {{entryCount}} coreferenced</span>
-                                              {{/if}}
-                                            {{/if}}
-                                          </template>
-                                        </semantic-query>
-                                      </semantic-context>
-                                    </mp-event-target-refresh>
-                                  </div>
-                                </mp-collapsible-div-trigger>
-                                <mp-collapsible-div-content>
-                                  <div class="rds-group__entries">
-                                    <div class="rds-group__row rds-group__row--labels" aria-hidden="true">
-                                      <div>Name</div>
-                                      <div>Description</div>
-                                      <div>Dataset</div>
-                                      <div class="rds-group__actions">Actions</div>
-                                    </div>
-
-                                    {{#each groupMembers}}
-                                      {{#bind entry=(split this "|~|") viewId=../viewId recordIri=../recordIri recordLabel=../recordLabel scheme=../scheme}}
-                                        <div class="rds-group__row">
-                                          <div class="rds-group__name">
-                                            <a class="text-link-action" target="_blank" href="{{entry.[1]}}" title="{{entry.[1]}}">{{entry.[5]}}</a>
-                                            {{#if (eq entry.[4] "1")}}
-                                              <span class="rds-group__reference" title="Reference entry of the group">reference</span>
-                                            {{/if}}
-                                          </div>
-                                          <div class="rds-group__description">
-                                            <mp-text-truncate lines=3 expand='<div class="text-link">Expand</div>' collapse='<div class="text-link">Collapse</div>'>
-                                              {{entry.[6]}}
-                                            </mp-text-truncate>
-                                          </div>
-                                          <div class="rds-group__dataset">
-                                            <span class="rds-group__dataset-name">{{entry.[2]}}</span>
-                                            <div class="rds-group__record-id">{{entry.[3]}}</div>
-                                          </div>
-                                          <div class="rds-group__actions">
-                                            [[!-- refreshed on its own after a coreference is added or removed,
-                                                  so that the groups stay open and RDS is not queried again --]]
-                                            <mp-event-target-refresh id='{{viewId}}-coreference-status'>
-                                              <semantic-context repository='{{#if scheme}}authorities{{else}}default{{/if}}'>
-                                                <div class="rds-group__action-stack">
-
-                                                  [[!-- is the entry already an identifier of the record? --]]
-                                                  <semantic-query query='SELECT ?entry ?existing WHERE {
-                                                                           BIND(<{{entry.[1]}}> AS ?entry)
-                                                                           OPTIONAL {
-                                                                             <{{recordIri}}> crm:P1_is_identified_by ?existing .
-                                                                             ?existing a crm:E42_Identifier .
-                                                                             ?existing crm:P190_has_symbolic_content "{{entry.[1]}}" .
-                                                                           }
-                                                                         } LIMIT 1'
-                                                                  template='{{> status}}'>
-                                                    <template id='status'>
-                                                      {{#if bindings.0.existing}}
-                                                        <span class="rds-label rds-label--coreferenced rds-label--large"
-                                                              title="Recorded as an identifier of this record">
-                                                          Coreferenced ✓
-                                                        </span>
-                                                        <mp-event-trigger id='{{viewId}}-remove-coreference-trigger'
-                                                                          type='Component.TemplateUpdate'
-                                                                          targets='["{{viewId}}-coreference-confirm"]'
-                                                                          data='{ "removeIdentifier": "{{bindings.0.existing.value}}",
-                                                                                  "entry": "{{bindings.0.entry.value}}",
-                                                                                  "recordIri": "{{recordIri}}",
-                                                                                  {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
-                                                                                  {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                                                  "viewId": "{{viewId}}"
-                                                                                }'>
-                                                          <button class="btn btn-default btn-sm" title="Delete this coreference, including the record of its assignment">Remove</button>
-                                                        </mp-event-trigger>
-                                                      {{else}}
-                                                        <mp-event-trigger id='{{viewId}}-add-coreference-trigger'
-                                                                          type='Component.TemplateUpdate'
-                                                                          targets='["{{viewId}}-coreference-confirm"]'
-                                                                          data='{ "references": [{"iri": "{{bindings.0.entry.value}}", "description": {{stringify entry.[6]}} }],
-                                                                                  "recordIri": "{{recordIri}}",
-                                                                                  {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
-                                                                                  {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                                                  "viewId": "{{viewId}}"
-                                                                                }'>
-                                                          <button class="btn btn-action" title="Record this reference entry as an identifier of the record">Add coreference</button>
-                                                        </mp-event-trigger>
-                                                      {{/if}}
-                                                    </template>
-                                                  </semantic-query>
-
-                                                  [[!-- other records with the same coreference, i.e. possible duplicates --]]
-                                                  <semantic-query query='SELECT DISTINCT ?otherRecord WHERE {
-                                                                           ?otherRecord crm:P1_is_identified_by ?identifier .
-                                                                           ?identifier a crm:E42_Identifier .
-                                                                           ?identifier crm:P190_has_symbolic_content "{{entry.[1]}}" .
-                                                                           FILTER(?otherRecord != <{{recordIri}}>)
-                                                                         } LIMIT 5'
-                                                                  template='{{> others}}'>
-                                                    <template id='others'>
-                                                      <div class="rds-group__others">
-                                                        Also coreferenced by:
-                                                        {{#each bindings}}
-                                                          <semantic-link iri='{{otherRecord.value}}' class="text-link-action" target="_blank"></semantic-link>{{#unless @last}}, {{/unless}}
-                                                        {{/each}}
-                                                      </div>
-                                                    </template>
-                                                  </semantic-query>
-
-                                                </div>
-                                              </semantic-context>
-                                            </mp-event-target-refresh>
-                                          </div>
-                                        </div>
-                                      {{/bind}}
-                                    {{/each}}
-                                  </div>
-                                </mp-collapsible-div-content>
-                              </mp-collapsible-div>
+                                                                 BIND(IRI(STR(?content)) AS ?linked)
+                                                               } UNION {
+                                                                 VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                                                 <{{recordIri}}> ?linkProperty ?linked .
+                                                               }
+                                                             }
+                                                           }
+                                                           VALUES ?entry { {{#each groupMembers}}<{{lookup (split this "|~|") 1}}> {{/each}} }
+                                                           {
+                                                             <{{recordIri}}> crm:P1_is_identified_by ?identifier .
+                                                             ?identifier a crm:E42_Identifier .
+                                                             ?identifier crm:P190_has_symbolic_content ?content .
+                                                             BIND(IRI(STR(?content)) AS ?entry)
+                                                           } UNION {
+                                                             VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                                             <{{recordIri}}> ?linkProperty ?entry .
+                                                           }
+                                                           BIND(IRI(CONCAT("{{recordIri}}", "/coreference/", MD5(STR(?entry)))) AS ?link)
+                                                           BIND(IRI(CONCAT("http://www.researchspace.org/resource/reference_data/", MD5(STR(?entry)))) AS ?placeBase)
+                                                         }'
+                                                  template='{{> groupAction}}'
+                                                  no-result-template='{{> addAll}}'>
+                                    <template id='groupAction'>
+                                      {{#if (eq bindings.0.total.value entryCount)}}
+                                        <mp-event-trigger id='{{viewId}}-remove-all-coreferences-trigger-{{groupIndex}}'
+                                                          type='Component.TemplateUpdate'
+                                                          targets='["{{viewId}}-coreference-confirm-{{groupIndex}}"]'
+                                                          data='{ "removals": [{{#each bindings}}{"link": "{{link.value}}", "entry": "{{entry.value}}", "placeBase": "{{placeBase.value}}"}{{#unless @last}}, {{/unless}}{{/each}}],
+                                                                  "recordIri": "{{recordIri}}",
+                                                                  {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                  {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
+                                                                  {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                  "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}",
+                                                                  "viewId": "{{viewId}}"
+                                                                }'>
+                                          <button class="btn btn-default btn-sm" title="Delete the links of all the entries of this group, including the records of their assignment">Remove all in group</button>
+                                        </mp-event-trigger>
+                                      {{else}}
+                                        {{> addAll}}
+                                      {{/if}}
+                                    </template>
+                                    <template id='addAll'>
+                                      {{#if (eq linkProperty "http://www.w3.org/2004/02/skos/core#mappingRelation")}}
+                                        [[> matchMenu menuId="add-all-match" title="Add all in group" group=true]]
+                                      {{else}}
+                                      <mp-event-trigger id='{{viewId}}-add-all-coreferences-trigger-{{groupIndex}}'
+                                                      type='Component.TemplateUpdate'
+                                                      targets='["{{viewId}}-coreference-confirm-{{groupIndex}}"]'
+                                                      data='{ "references": [{{#each groupMembers}}{{#bind member=(split this "|~|")}}{"iri": "{{member.[1]}}", "name": {{stringify member.[5]}}, "description": {{stringify member.[6]}} }{{/bind}}{{#unless @last}}, {{/unless}}{{/each}}],
+                                                              "recordIri": "{{recordIri}}",
+                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                              {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
+                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                              "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}",
+                                                              "viewId": "{{viewId}}"
+                                                            }'>
+                                      <button class="btn btn-default btn-sm" title="Link all the entries of this group to the record">Add all in group</button>
+                                    </mp-event-trigger>
+                                      {{/if}}
+                                    </template>
+                                  </semantic-query>
+                                </semantic-context>
+                              </mp-event-target-refresh>
                             </div>
-                          {{/bind}}
-                        {{/each}}
-                      </div>
+                          {{/if}}
+
+                          <mp-collapsible-div expanded='true' class-name='rds-group__collapsible'>
+                            <mp-collapsible-div-trigger>
+                              <div class="rds-group__header">
+                                <strong class="rds-group__type">{{groupType.value}}</strong>
+                                <span>{{entryCount}} equivalent {{#if (eq entryCount "1")}}entry{{else}}entries{{/if}}</span>
+                                <span>score {{toFixed groupScore.value 1}}</span>
+                                {{#if (eq groupMatch.value "true")}}
+                                  <span class="rds-label rds-label--match">confident match</span>
+                                {{else}}
+                                  <span class="rds-label rds-label--candidate">candidate</span>
+                                {{/if}}
+
+                                [[!-- how many entries of the group the record already has as identifiers --]]
+                                <mp-event-target-refresh id='{{viewId}}-coreference-status'>
+                                  <semantic-context repository='{{#if scheme}}authorities{{else}}default{{/if}}'>
+                                    <semantic-query query='SELECT (COUNT(DISTINCT ?content) AS ?done) WHERE {
+                                                             VALUES ?content { {{#each groupMembers}}"{{lookup (split this "|~|") 1}}" {{/each}} }
+                                                             {
+                                                               <{{recordIri}}> crm:P1_is_identified_by ?identifier .
+                                                               ?identifier a crm:E42_Identifier .
+                                                               ?identifier crm:P190_has_symbolic_content ?content .
+                                                             } UNION {
+                                                               VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                                               <{{recordIri}}> ?linkProperty ?target .
+                                                               BIND(STR(?target) AS ?content)
+                                                             }
+                                                           }'
+                                                    template='{{> groupStatus}}'>
+                                      <template id='groupStatus'>
+                                        {{#if (eq bindings.0.done.value "0")}}
+                                        {{else}}
+                                          {{#if (eq bindings.0.done.value entryCount)}}
+                                            <span class="rds-label rds-label--coreferenced">All coreferenced ✓</span>
+                                          {{else}}
+                                            <span class="rds-label rds-label--coreferenced">{{bindings.0.done.value}} of {{entryCount}} coreferenced</span>
+                                          {{/if}}
+                                        {{/if}}
+                                      </template>
+                                    </semantic-query>
+                                  </semantic-context>
+                                </mp-event-target-refresh>
+                              </div>
+                            </mp-collapsible-div-trigger>
+                            <mp-collapsible-div-content>
+                              <div class="rds-group__entries">
+                                [[!-- inline confirmation and feedback of the actions of this group --]]
+                                <div class="rds-group__panel rds-group__panel--group">
+                                  <mp-event-target-template-render id='{{viewId}}-coreference-confirm-{{groupIndex}}' template='{{> confirm}}'>
+                                    <template id='confirm'>[[> confirmPanel]]</template>
+                                  </mp-event-target-template-render>
+                                </div>
+                                <div class="rds-group__row rds-group__row--labels" aria-hidden="true">
+                                  <div>Name</div>
+                                  <div>Description</div>
+                                  <div>Dataset</div>
+                                  <div class="rds-group__actions">Actions</div>
+                                </div>
+
+                                {{#each groupMembers}}
+                                  {{#bind entry=(split this "|~|") viewId=../viewId recordIri=../recordIri recordLabel=../recordLabel scheme=../scheme linkProperty=../linkProperty
+                                          groupIndex=../groupIndex rowIndex=@index}}
+                                    <div class="rds-group__row">
+                                      <div class="rds-group__name">
+                                        <a class="text-link-action" target="_blank" href="{{entry.[1]}}" title="{{entry.[1]}}">{{entry.[5]}}</a>
+                                        {{#if (eq entry.[4] "1")}}
+                                          <span class="rds-group__reference" title="Reference entry of the group">reference</span>
+                                        {{/if}}
+                                      </div>
+                                      <div class="rds-group__description">
+                                        <mp-text-truncate lines=3 expand='<div class="text-link">Expand</div>' collapse='<div class="text-link">Collapse</div>'>
+                                          {{entry.[6]}}
+                                        </mp-text-truncate>
+                                      </div>
+                                      <div class="rds-group__dataset">
+                                        <span class="rds-group__dataset-name">{{entry.[2]}}</span>
+                                        <div class="rds-group__record-id">{{entry.[3]}}</div>
+                                      </div>
+                                      <div class="rds-group__actions">
+                                        [[!-- refreshed on its own after a coreference is added or removed,
+                                              so that the groups stay open and RDS is not queried again --]]
+                                        <mp-event-target-refresh id='{{viewId}}-coreference-status'>
+                                          <semantic-context repository='{{#if scheme}}authorities{{else}}default{{/if}}'>
+                                            <div class="rds-group__action-stack">
+
+                                              [[!-- is the entry already an identifier of the record? --]]
+                                              <semantic-query query='SELECT ?entry ?existing ?link ?placeBase WHERE {
+                                                                       BIND(<{{entry.[1]}}> AS ?entry)
+                                                                       BIND(IRI(CONCAT("{{recordIri}}", "/coreference/", MD5("{{entry.[1]}}"))) AS ?link)
+                                                                       BIND(IRI(CONCAT("http://www.researchspace.org/resource/reference_data/", MD5("{{entry.[1]}}"))) AS ?placeBase)
+                                                                       OPTIONAL {
+                                                                         {
+                                                                           <{{recordIri}}> crm:P1_is_identified_by ?existing .
+                                                                           ?existing a crm:E42_Identifier .
+                                                                           ?existing crm:P190_has_symbolic_content "{{entry.[1]}}" .
+                                                                         } UNION {
+                                                                           VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                                                           <{{recordIri}}> ?linkProperty <{{entry.[1]}}> .
+                                                                           BIND(<{{entry.[1]}}> AS ?existing)
+                                                                         }
+                                                                       }
+                                                                     } LIMIT 1'
+                                                              template='{{> status}}'>
+                                                <template id='status'>
+                                                  {{#if bindings.0.existing}}
+                                                    <span class="rds-label rds-label--coreferenced rds-label--large"
+                                                          title="Linked to this record">
+                                                      Coreferenced ✓
+                                                    </span>
+                                                    <mp-event-trigger id='{{viewId}}-remove-coreference-trigger'
+                                                                      type='Component.TemplateUpdate'
+                                                                      targets='["{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}"]'
+                                                                      data='{ "removals": [{"link": "{{bindings.0.link.value}}", "entry": "{{bindings.0.entry.value}}", "placeBase": "{{bindings.0.placeBase.value}}"}],
+                                                                              "recordIri": "{{recordIri}}",
+                                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                              {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
+                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                              "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}",
+                                                                              "viewId": "{{viewId}}"
+                                                                            }'>
+                                                      <button class="btn btn-default btn-sm" title="Delete this coreference, including the record of its assignment">Remove</button>
+                                                    </mp-event-trigger>
+                                                  {{else}}
+                                                    {{#if (eq linkProperty "http://www.w3.org/2004/02/skos/core#mappingRelation")}}
+                                                      [[> matchMenu menuId="add-match" title="Add coreference" group=false]]
+                                                    {{else}}
+                                                    <mp-event-trigger id='{{viewId}}-add-coreference-trigger'
+                                                                      type='Component.TemplateUpdate'
+                                                                      targets='["{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}"]'
+                                                                      data='{ "references": [{"iri": "{{bindings.0.entry.value}}", "name": {{stringify entry.[5]}}, "description": {{stringify entry.[6]}} }],
+                                                                              "recordIri": "{{recordIri}}",
+                                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                              {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
+                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                              "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}",
+                                                                              "viewId": "{{viewId}}"
+                                                                            }'>
+                                                      <button class="btn btn-action" title="Link this reference entry to the record">Add coreference</button>
+                                                    </mp-event-trigger>
+                                                    {{/if}}
+                                                  {{/if}}
+                                                </template>
+                                              </semantic-query>
+
+                                              [[!-- other records with the same coreference, i.e. possible duplicates --]]
+                                              <semantic-query query='SELECT DISTINCT ?otherRecord ?otherLabel WHERE {
+                                                                       {
+                                                                         ?otherRecord crm:P1_is_identified_by ?identifier .
+                                                                         ?identifier a crm:E42_Identifier .
+                                                                         ?identifier crm:P190_has_symbolic_content "{{entry.[1]}}" .
+                                                                       } UNION {
+                                                                         VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                                                         ?otherRecord ?linkProperty <{{entry.[1]}}> .
+                                                                       }
+                                                                       FILTER(?otherRecord != <{{recordIri}}>)
+                                                                       [[!-- only records that still exist: deleting a record through its form
+                                                                             can leave its links behind --]]
+                                                                       FILTER EXISTS { ?otherRecord a ?otherClass }
+                                                                       OPTIONAL {
+                                                                         ?otherRecord crm:P1_is_identified_by ?otherAppellation .
+                                                                         ?otherAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                                                         ?otherAppellation crm:P190_has_symbolic_content ?otherLabel .
+                                                                       }
+                                                                     } LIMIT 5'
+                                                              template='{{> others}}'>
+                                                <template id='others'>
+                                                  <div class="rds-group__others">
+                                                    Also coreferenced by:
+                                                    [[!-- opened in the thinking frames with the record's resource configuration,
+                                                          like the resource cards do, in a new tab so the dialog stays as it is --]]
+                                                    {{#each bindings}}
+                                                      <semantic-link-container uri='http://www.researchspace.org/resource/ThinkingFrames'
+                                                                               urlqueryparam-view='resource-editor'
+                                                                               urlqueryparam-resource='{{otherRecord.value}}'
+                                                                               target='_blank'>
+                                                        <a class="text-link-action" title="{{otherRecord.value}}">{{#if otherLabel}}{{otherLabel.value}}{{else}}<mp-label iri='{{otherRecord.value}}'></mp-label>{{/if}}</a>
+                                                      </semantic-link-container>{{#unless @last}}, {{/unless}}
+                                                    {{/each}}
+                                                  </div>
+                                                </template>
+                                              </semantic-query>
+
+                                            </div>
+                                          </semantic-context>
+                                        </mp-event-target-refresh>
+                                      </div>
+                                      [[!-- inline confirmation and feedback of the actions of this row --]]
+                                      <div class="rds-group__panel rds-group__panel--row">
+                                        <mp-event-target-template-render id='{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}' template='{{> confirm}}'>
+                                          <template id='confirm'>[[> confirmPanel]]</template>
+                                        </mp-event-target-template-render>
+                                      </div>
+                                    </div>
+                                  {{/bind}}
+                                {{/each}}
+                              </div>
+                            </mp-collapsible-div-content>
+                          </mp-collapsible-div>
+                        </div>
+                      {{/bind}}
                     </template>
-                  </semantic-query>
+                  </semantic-table>
                 </semantic-context>
               </div>
             </semantic-search-result>

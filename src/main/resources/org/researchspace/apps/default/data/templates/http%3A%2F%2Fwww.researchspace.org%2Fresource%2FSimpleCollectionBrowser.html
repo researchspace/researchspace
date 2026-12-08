@@ -879,6 +879,12 @@
                     {{/if}}
 
                     {{#if mode}}                 
+                      [[!-- refreshed in the background by the Coreference with reference data dialog after it
+                            adds or removes a coreference of this record (CoreferenceWithRDS: Component.Refresh to
+                            <record IRI>-record-form-refresh), so the form shows the new links; only the form and
+                            its record panel are remounted, not the header with the dialog --]]
+                      <mp-event-target-refresh id='{{#if iri}}{{iri}}{{else}}{{viewId}}{{/if}}-record-form-refresh'>
+                      <div>
                       <inline-template template-iri='{{resourceForm}}' 
                                         options='{
                                                 {{#if collection}}"scheme": "{{collection}}",{{/if}}
@@ -919,6 +925,8 @@
                                                   }'>
                         </inline-template>
                       {{/ifCond}}
+                      </div>
+                      </mp-event-target-refresh>
                     {{/if}}
               
                   {{else}}

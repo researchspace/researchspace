@@ -26,6 +26,7 @@ import { SparqlUtil, SparqlClient } from 'platform/api/sparql';
 
 import { isValidChild } from 'platform/components/utils';
 import {SemanticSearchFormQueryExecuted} from './SemanticSearchFormQueryEvents'
+import { SearchOnChange, unknownFields } from './SearchOnChange';
 
 import {
   SemanticForm,
@@ -90,6 +91,25 @@ export interface SemanticFormBasedQueryConfig {
    * ID of the DOM element in the template to hide when query search has been executed
    */
   elementIdToHideAfterSearch?: string;
+
+  /**
+   * IDs of fields whose change runs the search again, without the submit button,
+   * e.g. `search-on-change='["type"]'` for a type filter next to a keyword input.
+   *
+   * Only once a search has been executed. A change made while the form is loading is
+   * searched for when the form is ready; when the form cannot be submitted (e.g. a
+   * required input is empty) the change is not searched for, and no errors are shown.
+   */
+  searchOnChange?: ReadonlyArray<string>;
+
+  /**
+   * Time in milliseconds to wait after the last change of a `search-on-change` field
+   * before searching. Set it when a text input is listed in `search-on-change`, so
+   * that it searches once the user stops typing rather than on every keystroke.
+   *
+   * @default 0
+   */
+  searchOnChangeDelay?: number;
 }
 
 export interface QueryTemplate {
@@ -180,6 +200,13 @@ interface State {
 
 class FormQueryInner extends React.Component<InnerProps, State> {
   private form: SemanticForm;
+  private readonly searchOnChange = new SearchOnChange({
+    fieldIds: this.props.searchOnChange || [],
+    delay: this.props.searchOnChangeDelay || 0,
+    isReady: () => this.state.modelState === DataState.Ready,
+    validate: () => this.form.validate(this.state.model),
+    search: (model) => this.runSearch(model),
+  });
 
   constructor(props: InnerProps) {
     super(props);
@@ -203,6 +230,10 @@ class FormQueryInner extends React.Component<InnerProps, State> {
     if (this.props.defaultQuery) {
       return this.props.context.setBaseQuery(Just(SparqlUtil.parseQuery(this.props.defaultQuery)));
     }
+  }
+
+  componentWillUnmount() {
+    this.searchOnChange.dispose();
   }
 
   render() {
@@ -231,7 +262,8 @@ class FormQueryInner extends React.Component<InnerProps, State> {
   };
 
   private onFormChanged = (model: CompositeValue) => {
-    this.setState({ model });
+    const previous = this.state.model;
+    this.setState({ model }, () => this.searchOnChange.formChanged(previous, model));
   };
 
   private onFormLoaded = (model: CompositeValue) => {
@@ -242,6 +274,10 @@ class FormQueryInner extends React.Component<InnerProps, State> {
       const field = model.definitions.get(argumentId);
       validateArgumentAndField(argumentId, argument, field, validationErrors);
     });
+    const unknown = unknownFields(model, this.props.searchOnChange);
+    if (unknown.length > 0) {
+      console.warn(`search-on-change: no field with the ID ${unknown.join(', ')} in the form`);
+    }
 
     this.setState({
       model: CompositeValue.set(model, {
@@ -251,7 +287,7 @@ class FormQueryInner extends React.Component<InnerProps, State> {
   };
 
   private onFormStateChanged = (modelState: DataState) => {
-    this.setState({ modelState });
+    this.setState({ modelState }, () => this.searchOnChange.formStateChanged());
   };
 
   private mapChildren = (children: React.ReactNode): React.ReactNode => {
@@ -285,6 +321,12 @@ class FormQueryInner extends React.Component<InnerProps, State> {
     if (!this.canSubmit(model)) {
       return;
     }
+    this.runSearch(model);
+  };
+
+  private runSearch(model: CompositeValue) {
+    this.setState({ model });
+    this.searchOnChange.searchExecuted();
 
     if (this.props.domainField) {
       setSearchDomain(
@@ -311,7 +353,7 @@ class FormQueryInner extends React.Component<InnerProps, State> {
      }
     
     return this.props.context.setBaseQuery(Just(parametrized));
-  };
+  }
 
   private canSubmit(model: CompositeValue) {
     return this.state.modelState === DataState.Ready && readyToSubmit(model, (error) => true);

@@ -154,7 +154,10 @@
       adds close matches, is left alone by all of them. entry and content name the variables of the
       entry IRI and its string. The form runs the inserts one after the other, the link first: the
       label and description inserts (otherThanChosen) therefore leave out the link by the chosen
-      property, which the link insert has just made, and only test the other ways. --]]
+      property, which the link insert has just made, and only test the other ways. The link insert
+      also skips an entry whose attribute assignment is still there although its link was removed
+      in the record form (the link KPs remove only the link): it is listed under Coreferences, and
+      the Remove of this dialog removes it. --]]
 [[#*inline "notYetCoreferenced"]]FILTER NOT EXISTS {
                                         VALUES ?coreferenceProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                         $subject ?coreferenceProperty [[entry]] .
@@ -171,7 +174,19 @@
                                         ?existingFeaturesLink a crm:PC130_shows_features_of ;
                                                               crm:P02_has_range [[entry]] .
                                         [[#if otherThanChosen]]FILTER(<[[> linkProperty]]> != crm:P130_shows_features_of)[[/if]]
-                                      }[[/inline]]
+                                      }[[#unless otherThanChosen]]
+                                      FILTER NOT EXISTS {
+                                        $subject crm:P140i_was_attributed_by ?existingAssignment .
+                                        ?existingAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ;
+                                                            crm:P141_assigned [[entry]] .
+                                      }
+                                      FILTER NOT EXISTS {
+                                        $subject crm:P140i_was_attributed_by ?existingAssignment .
+                                        ?existingAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ;
+                                                            crm:P141_assigned|crm:P37_assigned ?existingTarget .
+                                        ?existingTarget a crm:E42_Identifier ;
+                                                        crm:P190_has_symbolic_content [[content]] .
+                                      }[[/unless]][[/inline]]
 [[#*inline "matchMenu"]]
 <bs-dropdown-button id='{{viewId}}-[[menuId]]' title='[[title]]' pull-right=true>
   [[> matchItem menuId=menuId group=group match="exactMatch" label="exact match"]]
@@ -456,12 +471,12 @@
                 <div style="font-weight: 600; margin-bottom: 6px;">
                   Add coreference to {{#if recordLabel}}“{{recordLabel}}”{{else}}<mp-label iri='{{recordIri}}'></mp-label>{{/if}}
                 </div>
-                <div style="margin-bottom: 4px;">The following reference entries will be recorded as [[> linkDescription]]; the link is documented by a verified attribute assignment.{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}} Each reference place is added to the system with its RDS name and description.{{/if}}{{#if matchProperty}} Each reference concept is added to the system with its RDS name and description.{{/if}}</div>
+                <div style="margin-bottom: 4px;">The following reference entries will be recorded as [[> linkDescription]]; the link is documented by a verified attribute assignment.{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}} Each reference place is added to the system with its RDS name and description.{{/if}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}} Each reference entry is added to the system with its RDS name and description, as a thing of the same class as this record.{{/if}}{{#if matchProperty}} Each reference concept is added to the system with its RDS name and description.{{/if}}</div>
                 <ul style="margin: 0 0 8px; padding-left: 18px;">
                   {{#each references}}
                     <li class="rds-confirm__entry">
                       <a class="text-link-action" target="_blank" href="{{iri}}" title="{{iri}}">{{iri}}</a>
-                      {{#if (eq ../linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}{{#if ../matchProperty}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}
+                      {{#if (eq ../linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}{{#if (eq ../linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}{{#if ../matchProperty}}{{#if description}}<div class="rds-confirm__description">{{description}}</div>{{/if}}{{/if}}
                     </li>
                   {{/each}}
                 </ul>
@@ -568,11 +583,26 @@
                                         ?s ?p <{{link}}/assignment> .
                                         BIND(<{{link}}/assignment> AS ?o)
                                       } UNION {
-                                        [[!-- P130: the links of the record and of the entry to the PC130 node <link>
-                                              (its own triples are removed with the nodes of the link above) --]]
-                                        VALUES (?s ?p) { (<{{../recordIri}}> crm:P01i_is_domain_of) (<{{entry}}> crm:P02i_is_range_of) }
-                                        ?s ?p <{{link}}> .
-                                        BIND(<{{link}}> AS ?o)
+                                        [[!-- P130: the PC130 nodes of the record with the entry as range, the dialog's <link> or one
+                                              made in the record form (other IRIs), as the status counts them: their own triples, and
+                                              the links of the record and of the entry to them --]]
+                                        <{{../recordIri}}> crm:P01i_is_domain_of ?s .
+                                        ?s a crm:PC130_shows_features_of ;
+                                           crm:P02_has_range <{{entry}}> .
+                                        ?s ?p ?o .
+                                      } UNION {
+                                        <{{../recordIri}}> crm:P01i_is_domain_of ?o .
+                                        ?o a crm:PC130_shows_features_of ;
+                                           crm:P02_has_range <{{entry}}> .
+                                        BIND(<{{../recordIri}}> AS ?s)
+                                        BIND(crm:P01i_is_domain_of AS ?p)
+                                      } UNION {
+                                        <{{../recordIri}}> crm:P01i_is_domain_of ?o .
+                                        ?o a crm:PC130_shows_features_of ;
+                                           crm:P02_has_range <{{entry}}> .
+                                        <{{entry}}> crm:P02i_is_range_of ?o .
+                                        BIND(<{{entry}}> AS ?s)
+                                        BIND(crm:P02i_is_range_of AS ?p)
                                       } UNION {
                                         [[!-- identifiers holding the entry IRI, also those entered by hand (other IRIs):
                                               the link from the record, the identifier and its primary appellation --]]
@@ -605,18 +635,36 @@
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
                                           FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER NOT EXISTS { ?referrer crm:P01_has_domain <{{../recordIri}}> ; a crm:PC130_shows_features_of }
                                         }
                                         VALUES (?s ?p ?o) { (<{{entry}}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> crm:E53_Place) }
                                       } UNION {
                                         [[!-- the reference thing a P130 link (PC130 node) added, likewise: the class of the record --]]
-                                        <{{../recordIri}}> crm:P01i_is_domain_of <{{link}}> .
-                                        <{{link}}> crm:P02_has_range <{{entry}}> .
+                                        <{{../recordIri}}> crm:P01i_is_domain_of ?node .
+                                        ?node a crm:PC130_shows_features_of ;
+                                              crm:P02_has_range <{{entry}}> .
                                         <{{entry}}> crm:P1_is_identified_by <{{placeBase}}/primary_appellation> .
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
                                           FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER NOT EXISTS { ?referrer crm:P01_has_domain <{{../recordIri}}> ; a crm:PC130_shows_features_of }
                                         }
                                         <{{../recordIri}}> a ?o .
+                                        <{{entry}}> a ?o .
+                                        BIND(<{{entry}}> AS ?s)
+                                        BIND(<http://www.w3.org/1999/02/22-rdf-syntax-ns#type> AS ?p)
+                                      } UNION {
+                                        [[!-- ...or crm:E70_Thing, its class when the class of the record was not passed (recordClass) --]]
+                                        <{{../recordIri}}> crm:P01i_is_domain_of ?node .
+                                        ?node a crm:PC130_shows_features_of ;
+                                              crm:P02_has_range <{{entry}}> .
+                                        <{{entry}}> crm:P1_is_identified_by <{{placeBase}}/primary_appellation> .
+                                        FILTER NOT EXISTS {
+                                          ?referrer ?referringProperty <{{entry}}> .
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER NOT EXISTS { ?referrer crm:P01_has_domain <{{../recordIri}}> ; a crm:PC130_shows_features_of }
+                                        }
+                                        VALUES ?o { crm:E70_Thing }
                                         <{{entry}}> a ?o .
                                         BIND(<{{entry}}> AS ?s)
                                         BIND(<http://www.w3.org/1999/02/22-rdf-syntax-ns#type> AS ?p)
@@ -629,6 +677,7 @@
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
                                           FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER NOT EXISTS { ?referrer crm:P01_has_domain <{{../recordIri}}> ; a crm:PC130_shows_features_of }
                                         }
                                         VALUES ?p { <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://www.w3.org/2004/02/skos/core#inScheme> }
                                         <{{entry}}> ?p ?o .
@@ -641,12 +690,14 @@
                                           VALUES ?addedBy { crm:P189_approximates <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                           <{{../recordIri}}> ?addedBy <{{entry}}> .
                                         } UNION {
-                                          <{{../recordIri}}> crm:P01i_is_domain_of <{{link}}> .
-                                          <{{link}}> crm:P02_has_range <{{entry}}> .
+                                          <{{../recordIri}}> crm:P01i_is_domain_of ?node .
+                                          ?node a crm:PC130_shows_features_of ;
+                                                crm:P02_has_range <{{entry}}> .
                                         }
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
                                           FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER NOT EXISTS { ?referrer crm:P01_has_domain <{{../recordIri}}> ; a crm:PC130_shows_features_of }
                                         }
                                         {
                                           VALUES ?s { <{{placeBase}}/primary_appellation> <{{placeBase}}/description> <{{placeBase}}/description/primary_appellation> }
@@ -724,7 +775,7 @@
               <div style="flex: 1;">
                 <div class="success-documentation-section-title">Coreference added</div>
                 <div class="success-documentation-section-content">
-                  {{#if matchProperty}}The concept is now linked to the reference entry as its {{matchLabel}} (skos:{{matchName}}).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}The place now approximates the reference entry (crm:P189_approximates).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}The record now shows features of the reference entry (crm:P130_shows_features_of).{{else}}It is listed under “Other identifier” in the record's form, which has been refreshed.{{/if}}{{/if}}{{/if}}
+                  {{#if matchProperty}}The concept is now linked to the reference entry as its {{matchLabel}} (skos:{{matchName}}).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}The place now approximates the reference entry (crm:P189_approximates).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}The record now shows features of the reference entry (crm:P130_shows_features_of).{{else}}It is listed under “Other identifier” in the record's form.{{/if}}{{/if}}{{/if}}
                   <div class="rds-panel-note">If the record form has unsaved changes, save it to see the change there.</div>
                 </div>
               </div>
@@ -924,6 +975,14 @@
                                                                } UNION {
                                                                  [[!-- P130 as the PC130 construct --]]
                                                                  <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?linked .
+                                                               } UNION {
+                                                                 [[!-- a link of this dialog removed in the record form: its attribute assignment is still there --]]
+                                                                 <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned ?linked .
+                                                               } UNION {
+                                                                 <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned|crm:P37_assigned ?identifier .
+                                                                 ?identifier a crm:E42_Identifier .
+                                                                 ?identifier crm:P190_has_symbolic_content ?content .
+                                                                 BIND(IRI(STR(?content)) AS ?linked)
                                                                }
                                                              }
                                                            }
@@ -939,6 +998,14 @@
                                                            } UNION {
                                                              [[!-- P130 as the PC130 construct --]]
                                                              <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?entry .
+                                                           } UNION {
+                                                             [[!-- a link of this dialog removed in the record form: its attribute assignment is still there --]]
+                                                             <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned ?entry .
+                                                           } UNION {
+                                                             <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned|crm:P37_assigned ?identifier .
+                                                             ?identifier a crm:E42_Identifier .
+                                                             ?identifier crm:P190_has_symbolic_content ?content .
+                                                             BIND(IRI(STR(?content)) AS ?entry)
                                                            }
                                                            BIND(IRI(CONCAT("{{recordIri}}", "/coreference/", MD5(STR(?entry)))) AS ?link)
                                                            BIND(IRI(CONCAT("http://www.researchspace.org/resource/reference_data/", MD5(STR(?entry)))) AS ?placeBase)
@@ -1018,6 +1085,14 @@
                                                                [[!-- P130 as the PC130 construct --]]
                                                                <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?target .
                                                                BIND(STR(?target) AS ?content)
+                                                             } UNION {
+                                                               [[!-- a link of this dialog removed in the record form: its attribute assignment is still there --]]
+                                                               <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned ?target .
+                                                               BIND(STR(?target) AS ?content)
+                                                             } UNION {
+                                                               <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned|crm:P37_assigned ?identifier .
+                                                               ?identifier a crm:E42_Identifier .
+                                                               ?identifier crm:P190_has_symbolic_content ?content .
                                                              }
                                                            }'
                                                     template='{{> groupStatus}}'>
@@ -1095,6 +1170,14 @@
                                                                            [[!-- P130 as the PC130 construct --]]
                                                                            <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range <{{entry.[1]}}> .
                                                                            BIND(<{{entry.[1]}}> AS ?existing)
+                                                                         } UNION {
+                                                                           [[!-- a link of this dialog removed in the record form: its attribute assignment is still there --]]
+                                                                           <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned <{{entry.[1]}}> .
+                                                                           BIND(<{{entry.[1]}}> AS ?existing)
+                                                                         } UNION {
+                                                                           <{{recordIri}}> crm:P140i_was_attributed_by ?coreferenceAssignment . ?coreferenceAssignment crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> ; crm:P141_assigned|crm:P37_assigned ?existing .
+                                                                           ?existing a crm:E42_Identifier .
+                                                                           ?existing crm:P190_has_symbolic_content "{{entry.[1]}}" .
                                                                          }
                                                                        }
                                                                      } LIMIT 1'

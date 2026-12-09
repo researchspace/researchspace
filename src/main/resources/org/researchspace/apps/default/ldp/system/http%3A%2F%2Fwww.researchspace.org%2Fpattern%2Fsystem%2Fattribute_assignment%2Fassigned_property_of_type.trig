@@ -17,7 +17,14 @@
 
   _:attribute_assignment_assigned_property_of_type-select a <http://spinrdf.org/sp#Query>;
     <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value ?label WHERE {
-    $subject crm:P177_assigned_property_of_type ?value .
+    {
+      $subject crm:P177_assigned_property_of_type ?value .
+    } UNION {
+      # an identifier assignment (E15) of the first versions of the Coreference dialog: an identifier
+      $subject a crm:E15_Identifier_Assignment .
+      FILTER NOT EXISTS { $subject crm:P177_assigned_property_of_type ?anyProperty }
+      BIND(crm:P1_is_identified_by AS ?value)
+    }
     # the properties of the Coreference dialog in words, other properties by their label or local name
     OPTIONAL {
       VALUES (?value ?propertyLabel) {

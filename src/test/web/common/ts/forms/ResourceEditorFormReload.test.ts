@@ -11,6 +11,7 @@ import * as Immutable from 'immutable';
 import { Rdf } from 'platform/api/rdf';
 import { CompositeValue, FieldDefinition, FieldError, FieldState, FieldValue } from 'platform/components/forms';
 import { ResourceEditorForm } from 'platform/components/forms/ResourceEditorForm';
+import { localeStorageTabs } from 'platform/components/ui/tabs/LocalStorageTab';
 
 const definitions = Immutable.Map<string, FieldDefinition>(
   ['label', 'type'].map((id) => [id, { id } as FieldDefinition] as [string, FieldDefinition])
@@ -73,6 +74,28 @@ describe('ResourceEditorForm reload', () => {
     form.reload();
     expect(setState.called).to.equal(false);
     expect((form as any).initialState.model).to.equal(loaded);
+  });
+
+  it('keeps a form where a value was removed or cleared', () => {
+    // one of two values removed
+    (form as any).initialState = { model: model({ label: ['Berlin', 'Berlin, capital'], type: ['place'] }), submitting: false };
+    (form as any).state = { model: model({ label: ['Berlin'], type: ['place'] }), submitting: false };
+    expect(form.hasUnsavedChanges(), 'removed').to.equal(true);
+    // a field cleared
+    showing(model({ label: ['Berlin'], type: [] }));
+    expect(form.hasUnsavedChanges(), 'cleared').to.equal(true);
+    // a field left out of the model
+    showing(model({ label: ['Berlin'] }));
+    expect(form.hasUnsavedChanges(), 'missing').to.equal(true);
+    form.reload();
+    expect(setState.called).to.equal(false);
+  });
+
+  it('opens the selected tab again after the reload', () => {
+    showing(loaded);
+    (form as any).state = { ...(form as any).state, defaultTab: 'metadata', tabSource: 'record-tabs' };
+    form.reload();
+    expect(localeStorageTabs.getTabKeyBySource('record-tabs')).to.equal('metadata');
   });
 
   it('does nothing before the form is loaded or while it is saved', () => {

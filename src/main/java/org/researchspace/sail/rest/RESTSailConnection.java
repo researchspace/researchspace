@@ -305,7 +305,12 @@ public class RESTSailConnection extends AbstractServiceWrappingSailConnection<RE
       return new CloseableIteratorIteration<BindingSet>(
           convertResult2BindingSets(resultStream, parametersHolder).iterator());
     } finally {
-      response.close();
+      try {
+        response.close();
+      } catch (RuntimeException e) {
+        // the results are read (or the original error is thrown): only log a failing close
+        logger.warn("Failed to close the response of the REST service: {}", e.getMessage());
+      }
     }
   }
 

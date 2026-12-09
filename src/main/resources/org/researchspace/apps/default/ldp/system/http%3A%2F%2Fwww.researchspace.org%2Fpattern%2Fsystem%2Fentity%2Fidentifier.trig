@@ -22,11 +22,12 @@
 	$subject crm:P1_is_identified_by $value . 
 
     MINUS {?value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
-    # appellations of the dedicated inputs (address lines, city, postcode, country, contact points,
-    # email, alternative names...) are typed in the system appellation_type vocabulary
+    # appellations of the inputs that have a KP of their own (place address lines, city, county,
+    # postcode, country; contact points; user email; also known as; name in native language);
+    # other appellation types (e.g. alternative name, family name) can be chosen for an identifier
     FILTER NOT EXISTS {
+      VALUES ?appellationType { <http://www.researchspace.org/resource/system/vocab/appellation_type/address_line> <http://www.researchspace.org/resource/system/vocab/appellation_type/city> <http://www.researchspace.org/resource/system/vocab/appellation_type/county> <http://www.researchspace.org/resource/system/vocab/appellation_type/postcode> <http://www.researchspace.org/resource/system/vocab/appellation_type/country> <http://www.researchspace.org/resource/system/vocab/appellation_type/contact_point> <http://www.researchspace.org/resource/system/vocab/appellation_type/user_email> <http://www.researchspace.org/resource/system/vocab/appellation_type/appellation_also> <http://www.researchspace.org/resource/system/vocab/appellation_type/person_name_native_language> }
       ?value crm:P2_has_type ?appellationType .
-      FILTER(STRSTARTS(STR(?appellationType), \"http://www.researchspace.org/resource/system/vocab/appellation_type/\"))
     }
     ?value a ?ontologyClass .
   	?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
@@ -36,11 +37,12 @@
   _:genid-46355fc8a4b64b9ba125560dd5791488-ux8qo a <http://spinrdf.org/sp#Query>;
     <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value ?label WHERE {
     MINUS {?value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
-    # appellations of the dedicated inputs (address lines, city, postcode, country, contact points,
-    # email, alternative names...) are typed in the system appellation_type vocabulary
+    # appellations of the inputs that have a KP of their own (place address lines, city, county,
+    # postcode, country; contact points; user email; also known as; name in native language);
+    # other appellation types (e.g. alternative name, family name) can be chosen for an identifier
     FILTER NOT EXISTS {
+      VALUES ?appellationType { <http://www.researchspace.org/resource/system/vocab/appellation_type/address_line> <http://www.researchspace.org/resource/system/vocab/appellation_type/city> <http://www.researchspace.org/resource/system/vocab/appellation_type/county> <http://www.researchspace.org/resource/system/vocab/appellation_type/postcode> <http://www.researchspace.org/resource/system/vocab/appellation_type/country> <http://www.researchspace.org/resource/system/vocab/appellation_type/contact_point> <http://www.researchspace.org/resource/system/vocab/appellation_type/user_email> <http://www.researchspace.org/resource/system/vocab/appellation_type/appellation_also> <http://www.researchspace.org/resource/system/vocab/appellation_type/person_name_native_language> }
       ?value crm:P2_has_type ?appellationType .
-      FILTER(STRSTARTS(STR(?appellationType), \"http://www.researchspace.org/resource/system/vocab/appellation_type/\"))
     }
     ?value a ?ontologyClass .
   	?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
@@ -50,11 +52,12 @@
   _:genid-46355fc8a4b64b9ba125560dd5791488-o5xwk a <http://spinrdf.org/sp#Query>;
     <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value ?label WHERE {
     MINUS {?value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
-    # appellations of the dedicated inputs (address lines, city, postcode, country, contact points,
-    # email, alternative names...) are typed in the system appellation_type vocabulary
+    # appellations of the inputs that have a KP of their own (place address lines, city, county,
+    # postcode, country; contact points; user email; also known as; name in native language);
+    # other appellation types (e.g. alternative name, family name) can be chosen for an identifier
     FILTER NOT EXISTS {
+      VALUES ?appellationType { <http://www.researchspace.org/resource/system/vocab/appellation_type/address_line> <http://www.researchspace.org/resource/system/vocab/appellation_type/city> <http://www.researchspace.org/resource/system/vocab/appellation_type/county> <http://www.researchspace.org/resource/system/vocab/appellation_type/postcode> <http://www.researchspace.org/resource/system/vocab/appellation_type/country> <http://www.researchspace.org/resource/system/vocab/appellation_type/contact_point> <http://www.researchspace.org/resource/system/vocab/appellation_type/user_email> <http://www.researchspace.org/resource/system/vocab/appellation_type/appellation_also> <http://www.researchspace.org/resource/system/vocab/appellation_type/person_name_native_language> }
       ?value crm:P2_has_type ?appellationType .
-      FILTER(STRSTARTS(STR(?appellationType), \"http://www.researchspace.org/resource/system/vocab/appellation_type/\"))
     }
     ?value a ?ontologyClass .
   	?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
@@ -70,87 +73,17 @@
   LIMIT 10""" .
   
   _:genid-46355fc8a4b64b9ba125560dd5791488-j3tzfl a <http://spinrdf.org/sp#Query>;
-    <http://spinrdf.org/sp#text> """# No UNION: on the ephedra (FedX) repository, which the Place, Site and Organisation forms write
-# to, an update whose WHERE has a UNION deadlocks the federation. Simple operations instead, run in
-# order, each anchored on $subject / $value; leaves go before the nodes that lead to them.
-DELETE {
-    $subject crm:P1_is_identified_by $value .
+    <http://spinrdf.org/sp#text> """DELETE {  
+	$subject crm:P1_is_identified_by $value . 
+    $value crm:P1i_identifies $subject . 
+} WHERE {
+	$subject crm:P1_is_identified_by $value . 
     $value crm:P1i_identifies $subject .
-} WHERE {
-    $subject crm:P1_is_identified_by $value .
-    $value crm:P1i_identifies $subject .
-    MINUS { $value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
-    $value a ?ontologyClass .
-    ?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
-    $value crm:P190_has_symbolic_content ?label .
-} ;
-DELETE {
-    ?s ?p ?o .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    $value crm:P67i_is_referred_to_by ?description .
-    ?description crm:P1_is_identified_by ?s .
-    ?s ?p ?o .
-} ;
-DELETE {
-    ?s ?p ?o .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    $value crm:P67i_is_referred_to_by ?s .
-    ?s ?p ?o .
-} ;
-DELETE {
-    ?s ?p ?o .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    $value crm:P1_is_identified_by ?s .
-    ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
-    ?s ?p ?o .
-} ;
-DELETE {
-    ?s ?p ?o .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    ?a crm:P4_has_time-span|crm:P67i_is_referred_to_by ?node .
-    ?node crm:P1_is_identified_by ?s .
-    ?s ?p ?o .
-} ;
-DELETE {
-    ?s ?p ?o .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    ?a crm:P1_is_identified_by|crm:P4_has_time-span|crm:P67i_is_referred_to_by ?s .
-    ?s ?p ?o .
-} ;
-DELETE {
-    ?record crm:P140i_was_attributed_by ?a .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    ?a crm:P140_assigned_attribute_to ?record .
-    ?record crm:P140i_was_attributed_by ?a .
-} ;
-DELETE {
-    ?procedure crm:P33i_was_used_by ?a .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    ?a crm:P33_used_specific_technique ?procedure .
-    ?procedure crm:P33i_was_used_by ?a .
-} ;
-DELETE {
-    ?a ?p ?o .
-    $value ?identifierProperty ?identifierValue .
-} WHERE {
-    $value crm:P37i_was_assigned_by|crm:P141i_was_assigned_by ?a .
-    ?a crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .
-    ?a ?p ?o .
-    $value ?identifierProperty ?identifierValue .
+      
+    MINUS {?value crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> . }
+    ?value a ?ontologyClass .
+  	?ontologyClass rdfs:subClassOf* crm:E41_Appellation .
+    ?value crm:P190_has_symbolic_content ?label .   
 }""" .
   
   _:genid-46355fc8a4b64b9ba125560dd5791488-be6bkh a <http://spinrdf.org/sp#Query>;

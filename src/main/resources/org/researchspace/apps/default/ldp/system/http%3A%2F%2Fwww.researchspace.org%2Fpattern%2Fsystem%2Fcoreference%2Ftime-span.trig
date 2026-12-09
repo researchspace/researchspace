@@ -29,21 +29,21 @@
     <http://spinrdf.org/sp#text> """DELETE {
     ?s ?p ?o .
 } WHERE {
-    {
-      $subject crm:P4_has_time-span $value .
-      BIND($subject AS ?s)
-      BIND(crm:P4_has_time-span AS ?p)
-      BIND($value AS ?o)
-    } UNION {
-      $subject crm:P4_has_time-span $value .
-      $value ?p ?o .
-      BIND($value AS ?s)
-    } UNION {
-      $subject crm:P4_has_time-span $value .
-      $value crm:P1_is_identified_by ?s .
-      ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
-      ?s ?p ?o .
-    }
+    $subject crm:P4_has_time-span $value .
+    $value crm:P1_is_identified_by ?s .
+    ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+    ?s ?p ?o .
+} ;
+DELETE {
+    $value ?p ?o .
+} WHERE {
+    $subject crm:P4_has_time-span $value .
+    $value ?p ?o .
+} ;
+DELETE {
+    $subject crm:P4_has_time-span $value .
+} WHERE {
+    $subject crm:P4_has_time-span $value .
 }""" .
 
   <http://www.researchspace.org/resource/system/fieldDefinitionContainer> <http://www.w3.org/ns/ldp#contains>

@@ -5,6 +5,7 @@
  */
 
 import { expect } from 'chai';
+import * as SparqlJs from 'sparqljs';
 import * as Handlebars from 'handlebars';
 import { Parser as HtmlParser, Node } from 'html-to-react';
 import { GenericFunctions } from 'platform/api/services/template/functions/GenericFunctions';
@@ -22,6 +23,7 @@ const approximatesKp: string = require('!!raw-loader!../../../../main/resources/
 const pc130Kp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fthing%2FPC130_shows_features_of.trig').default;
 const exactMatchKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fterm%2Fexact_match.trig').default;
 const identifierKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fentity%2Fidentifier.trig').default;
+const timeSpanKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fcoreference%2Ftime-span.trig').default;
 const resourceTypes: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/authorities/http%3A%2F%2Fwww.researchspace.org%2Fresource%2Fsystem%2Fvocab%2Fresource_type.trig').default;
 const referenceData: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/authorities/http%3A%2F%2Fwww.researchspace.org%2Fresource%2Freference_data.trig').default;
 
@@ -75,6 +77,11 @@ function expandServerPartials(markup: string) {
   return Handlebars.create().compile(server, {noEscape: true})({})
     .replace(new RegExp(open, 'g'), '{{').replace(new RegExp(close, 'g'), '}}');
 }
+
+/** The prefixes the platform adds to the patterns of the templates and KPs. */
+const sparqlPrefixes = ['crm: <http://www.cidoc-crm.org/cidoc-crm/>', 'skos: <http://www.w3.org/2004/02/skos/core#>',
+  'rdfs: <http://www.w3.org/2000/01/rdf-schema#>', 'Platform: <http://www.researchspace.org/resource/system/>']
+  .map(prefix => `PREFIX ${prefix}\n`).join('');
 
 /** Escapes a string for use in a regular expression. */
 function escape(text: string) {
@@ -441,6 +448,35 @@ describe('Coreference with RDS confirmation', () => {
     expect(referenceData).to.match(/<http:\/\/www\.researchspace\.org\/resource\/reference_data> a crm:E32_Authority_Document;/);
   });
 
+  it('renders valid SPARQL for every kind of link', async () => {
+    const references = [{iri: 'https://d-nb.info/gnd/4005728-8', name: 'Berlin "(GND)"', description: gndDescription}];
+    const kinds: Array<[string, object]> = [
+      ['identifier', {}],
+      ['place', {linkProperty: `${crm}P189_approximates`}],
+      ['thing', {linkProperty: `${crm}P130_shows_features_of`, recordClass: `${crm}E22_Human-Made_Object`}],
+      ['concept', {linkProperty: 'http://www.w3.org/2004/02/skos/core#mappingRelation',
+        matchProperty: 'http://www.w3.org/2004/02/skos/core#closeMatch', matchName: 'closeMatch', matchLabel: 'close match'}],
+    ];
+    for (const [kind, options] of kinds) {
+      const element = await renderConfirm(references, options);
+      for (const id of ['coreference', 'coreferenceLabel', 'coreferenceDescription']) {
+        const pattern = field(element, id).insertPattern.replace(/\$(subject|value)/g, '?$1');
+        expect(() => new SparqlJs.Parser().parse(sparqlPrefixes + pattern), `${kind}: ${id}`).not.to.throw();
+      }
+    }
+  });
+
+  it('skips an entry whose assignment is still there after its link was removed in the record form', async () => {
+    const element = await renderConfirm([{iri: 'https://d-nb.info/gnd/4005728-8'}], {linkProperty: `${crm}P189_approximates`});
+    const insert = field(element, 'coreference').insertPattern;
+    expect(insert).to.match(/FILTER NOT EXISTS \{\s*\$subject crm:P140i_was_attributed_by \?existingAssignment \./);
+    // not in the label and description inserts, which run after the link insert has made the assignment
+    ['coreferenceLabel', 'coreferenceDescription'].forEach(id =>
+      expect(field(element, id).insertPattern, id).not.to.contain('?existingAssignment'));
+    // the status of a row and of a group counts such an entry as coreferenced
+    expect((source.match(/crm:P140i_was_attributed_by \?coreferenceAssignment/g) || []).length).to.equal(8);
+  });
+
   it('documents the link with a verified attribute assignment of the link property', async () => {
     const element = await renderConfirm([{iri: 'https://sws.geonames.org/2950159/'}], {linkProperty: `${crm}P189_approximates`});
     const insert = field(element, 'coreference').insertPattern;
@@ -553,6 +589,8 @@ describe('Coreference with RDS link property and removal', () => {
     const element = await renderPartial(node => node.name === 'mp-event-target-template-render'
       && /-coreference-confirm-\{\{groupIndex\}\}$/.test(node.attribs.id || ''), 'confirm', {removals, recordIri, viewId: 'rds'});
     const remove = jsonAttribute(element.querySelector('semantic-form'), 'fields')[0];
+    // the rendered pattern is valid SPARQL (the form reports a configuration error otherwise)
+    expect(() => new SparqlJs.Parser().parse(sparqlPrefixes + remove.deletePattern)).not.to.throw();
     removals.forEach(removal => {
       expect(remove.deletePattern).to.contain(`<${removal.link}/assignment>`);
       expect(remove.deletePattern).to.contain(`<${recordIri}> ?p <${removal.entry}>`);
@@ -648,26 +686,34 @@ describe('Coreferences of the record forms', () => {
     });
   });
 
-  it('cleans up the documentation when a link is removed in a record form', () => {
-    const assignment = 'crm:P140_assigned_attribute_to $subject';
-    [['approximates_place', approximatesKp, 'crm:P177_assigned_property_of_type crm:P189_approximates'],
-     ['PC130_shows_features_of', pc130Kp, 'crm:P177_assigned_property_of_type crm:P130_shows_features_of'],
-     ['exact_match', exactMatchKp, 'crm:P177_assigned_property_of_type skos:exactMatch']].forEach(([name, kp, property]) => {
-      const patterns = sparql(kp);
-      expect(patterns, name).to.contain(assignment).and.to.contain(property);
-      // the reference entry only once nothing else refers to it
-      expect(patterns, name).to.match(/FILTER NOT EXISTS \{\s*\?referrer \?referringProperty/);
-      expect(patterns, `${name}: the reference entry`).to.contain('http://www.researchspace.org/resource/reference_data/');
+  it('removes in the link fields only the link: the documentation goes with the Coreferences row', () => {
+    const deletePattern = (kp: string) => {
+      const node = /fields\/deletePattern> (_:[\w-]+);/.exec(kp)[1];
+      const start = kp.indexOf('"""', kp.indexOf(`${node} a <http://spinrdf.org/sp#Query>`)) + 3;
+      return kp.slice(start, kp.indexOf('"""', start));
+    };
+    [['approximates_place', approximatesKp], ['PC130_shows_features_of', pc130Kp], ['exact_match', exactMatchKp],
+     ['entity/identifier', identifierKp]].forEach(([name, kp]) => {
+      const remove = deletePattern(kp);
+      expect(remove, name).not.to.contain('crm:P140_assigned_attribute_to');
+      expect(remove, name).not.to.contain('reference_data');
+      expect(remove, name).not.to.contain(' ;\n');
     });
+    expect(deletePattern(exactMatchKp).replace(/\s+/g, ' ').trim())
+      .to.equal('DELETE { $subject skos:exactMatch $value . } WHERE { $subject skos:exactMatch $value . }');
     expect(typeForm, 'types show the SKOS matches of the dialog').to.contain("<semantic-form-select-input for='exact_match'");
   });
 
   it('lists as other identifiers no appellations of the dedicated inputs (address, contact points, names)', () => {
-    const exclusion = /FILTER NOT EXISTS \{\s*\?value crm:P2_has_type \?appellationType \.\s*FILTER\(STRSTARTS\(STR\(\?appellationType\), \\"http:\/\/www\.researchspace\.org\/resource\/system\/vocab\/appellation_type\/\\"\)\)\s*\}/;
+    const dedicated = ['address_line', 'city', 'county', 'postcode', 'country', 'contact_point', 'user_email', 'appellation_also',
+      'person_name_native_language'].map(type => `<http://www.researchspace.org/resource/system/vocab/appellation_type/${type}>`).join(' ');
     ['selectPattern', 'valueSetPattern', 'autosuggestionPattern'].forEach(pattern => {
       const node = new RegExp(`fields/${pattern}> (_:[\\w-]+);`).exec(identifierKp)[1];
       const start = identifierKp.indexOf('"""', identifierKp.indexOf(`${node} a <http://spinrdf.org/sp#Query>`)) + 3;
-      expect(identifierKp.slice(start, identifierKp.indexOf('"""', start)), pattern).to.match(exclusion);
+      const text = identifierKp.slice(start, identifierKp.indexOf('"""', start));
+      expect(text, pattern).to.contain(`VALUES ?appellationType { ${dedicated} }`);
+      // types without an input of their own (alternative name, family name) can still be identifiers
+      expect(text, pattern).not.to.contain('appellation_type/alternative_name');
     });
   });
 
@@ -677,9 +723,9 @@ describe('Coreferences of the record forms', () => {
       const start = kp.indexOf('"""', kp.indexOf(`${node} a <http://spinrdf.org/sp#Query>`)) + 3;
       return kp.slice(start, kp.indexOf('"""', start));
     };
-    [['entity/coreference', coreferenceKp], ['approximates_place', approximatesKp], ['PC130_shows_features_of', pc130Kp],
-     ['exact_match', exactMatchKp], ['entity/identifier', identifierKp]].forEach(([name, kp]) => {
+    [['entity/coreference', coreferenceKp], ['coreference/time-span', timeSpanKp]].forEach(([name, kp]) => {
       const code = deletePattern(kp).split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+      expect(() => new SparqlJs.Parser().parse(sparqlPrefixes + code.replace(/\\"/g, '"')), `${name}: valid SPARQL`).not.to.throw();
       expect(code, name).not.to.match(/\bUNION\b/);
       // operations end with the closing brace of their WHERE (a ";" inside one separates predicates)
       const operations = code.split(/\}\s*;\s*\n(?=\s*DELETE)/);

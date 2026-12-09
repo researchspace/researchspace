@@ -63,8 +63,9 @@ export interface FormEventData {
   /**
    * Reloads the values of the current form from the store, e.g. after another
    * component changed the resource. Ignored while the form has unsaved changes,
-   * so that they are not lost; saving the form then keeps the other changes, as
-   * the save only writes what changed in the form.
+   * so that they are not lost. Saving the form then keeps the other changes with
+   * SPARQL persistence, which writes only what changed in the form; LDP
+   * persistence rewrites the whole resource, so it would overwrite them.
    */
   'Form.Reload': { }
 }

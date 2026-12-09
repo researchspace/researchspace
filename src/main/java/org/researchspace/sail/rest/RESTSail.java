@@ -20,6 +20,7 @@ package org.researchspace.sail.rest;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import javax.ws.rs.client.Client;
 import javax.ws.rs.client.ClientBuilder;
@@ -66,6 +67,27 @@ public class RESTSail extends AbstractServiceWrappingSail<RESTSailConfig> {
     super(config);
   }
 
+  /** Default connect timeout in milliseconds, see {@link #applyTimeouts}. */
+  static final int DEFAULT_CONNECT_TIMEOUT = 5_000;
+
+  /** Default read timeout in milliseconds, see {@link #applyTimeouts}. */
+  static final int DEFAULT_READ_TIMEOUT = 30_000;
+
+  /**
+   * Set the connect and read timeouts of the HTTP client: {@code ephedra:connectTimeout}
+   * and {@code ephedra:readTimeout} in milliseconds when configured, otherwise
+   * {@link #DEFAULT_CONNECT_TIMEOUT} and {@link #DEFAULT_READ_TIMEOUT}. 0 waits
+   * indefinitely. A timeout fails the query with an error instead of holding it.
+   * The wait for {@code ephedra:requestRateLimit}, before the request is sent, is
+   * not limited by these timeouts.
+   */
+  static ClientBuilder applyTimeouts(ClientBuilder clientBuilder, RESTSailConfig config) {
+    int connectTimeout = config.getConnectTimeout() != null ? config.getConnectTimeout() : DEFAULT_CONNECT_TIMEOUT;
+    int readTimeout = config.getReadTimeout() != null ? config.getReadTimeout() : DEFAULT_READ_TIMEOUT;
+    return clientBuilder.connectTimeout(connectTimeout, TimeUnit.MILLISECONDS).readTimeout(readTimeout,
+        TimeUnit.MILLISECONDS);
+  }
+
   /**
    * Select the User-Agent for outgoing REST requests: the per-repository
    * {@code ephedra:userAgent} override wins; otherwise the platform-wide
@@ -107,6 +129,10 @@ public class RESTSail extends AbstractServiceWrappingSail<RESTSailConfig> {
     // requests and somtime it can be even the requirement, e.g nominatim web
     // service from OSM
     clientBuilder = clientBuilder.register(createUserAgentFilter(config, systemConfig));
+
+    // without timeouts a service that accepts connections but does not answer
+    // holds the request, and the query running it, indefinitely
+    clientBuilder = applyTimeouts(clientBuilder, config);
 
     // if we have username and password in the config then configure basic auth
     if (config.getUsername() != null && config.getPassword() != null) {

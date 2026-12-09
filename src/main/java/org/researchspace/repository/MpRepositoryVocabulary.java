@@ -96,6 +96,21 @@ public class MpRepositoryVocabulary {
     public static final IRI USER_AGENT = VF.createIRI(FEDERATION_NAMESPACE, "userAgent");
 
     /**
+     * Time in milliseconds a REST service wrapper waits to connect to the service,
+     * see {@link #READ_TIMEOUT}. 0 waits indefinitely.
+     */
+    public static final IRI CONNECT_TIMEOUT = VF.createIRI(FEDERATION_NAMESPACE, "connectTimeout");
+
+    /**
+     * Longest time in milliseconds a REST service wrapper waits for data from the
+     * service once connected, e.g. for the response to start. It applies to each
+     * wait, not to the whole response. Without a limit a service that accepts
+     * connections but does not answer would hold the request (and the query)
+     * indefinitely. 0 waits indefinitely.
+     */
+    public static final IRI READ_TIMEOUT = VF.createIRI(FEDERATION_NAMESPACE, "readTimeout");
+
+    /**
      * A datatype property that points to the repository ID which would be treated
      * as the default federation member.
      */

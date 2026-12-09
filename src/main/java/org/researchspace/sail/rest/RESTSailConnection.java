@@ -298,9 +298,15 @@ public class RESTSailConnection extends AbstractServiceWrappingSailConnection<RE
       }
       throw new SailException(errorMessage);
     }
-    InputStream resultStream = (InputStream) response.getEntity();
-    return new CloseableIteratorIteration<BindingSet>(
-        convertResult2BindingSets(resultStream, parametersHolder).iterator());
+    // the results are read in full here; closing the response releases the
+    // connection, also when reading the body fails (e.g. on a read timeout)
+    try {
+      InputStream resultStream = (InputStream) response.getEntity();
+      return new CloseableIteratorIteration<BindingSet>(
+          convertResult2BindingSets(resultStream, parametersHolder).iterator());
+    } finally {
+      response.close();
+    }
   }
 
   protected Response submit(ServiceParametersHolder parametersHolder) {

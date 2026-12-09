@@ -26,6 +26,7 @@ import javax.ws.rs.core.MediaType;
 
 import org.apache.commons.lang3.StringUtils;
 import org.eclipse.rdf4j.model.BNode;
+import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.Resource;
@@ -119,6 +120,12 @@ public class RESTSailConfig extends AbstractServiceWrappingSailConfig {
 
   private String userAgent;
 
+  /** Connect timeout in milliseconds, null for the default of the REST sail. */
+  private Integer connectTimeout;
+
+  /** Read timeout in milliseconds, null for the default of the REST sail. */
+  private Integer readTimeout;
+
   private RestAuthorization auth;
 
   /**
@@ -163,6 +170,10 @@ public class RESTSailConfig extends AbstractServiceWrappingSailConfig {
         .ifPresent(lit -> setRequestRateLimit(lit.intValue()));
     Models.objectLiteral(model.filter(implNode, MpRepositoryVocabulary.USER_AGENT, null))
         .ifPresent(lit -> setUserAgent(lit.stringValue()));
+    Models.objectLiteral(model.filter(implNode, MpRepositoryVocabulary.CONNECT_TIMEOUT, null))
+        .ifPresent(lit -> setConnectTimeout(timeout(MpRepositoryVocabulary.CONNECT_TIMEOUT, lit)));
+    Models.objectLiteral(model.filter(implNode, MpRepositoryVocabulary.READ_TIMEOUT, null))
+        .ifPresent(lit -> setReadTimeout(timeout(MpRepositoryVocabulary.READ_TIMEOUT, lit)));
 
     // Set Authorization
     Models.objectLiteral(model.filter(implNode, MpRepositoryVocabulary.AUTHORIZATION_KEY, null))
@@ -214,6 +225,14 @@ public class RESTSailConfig extends AbstractServiceWrappingSailConfig {
 
     if (getUserAgent() != null) {
       model.add(implNode, MpRepositoryVocabulary.USER_AGENT, vf.createLiteral(getUserAgent()));
+    }
+
+    if (getConnectTimeout() != null) {
+      model.add(implNode, MpRepositoryVocabulary.CONNECT_TIMEOUT, vf.createLiteral(getConnectTimeout()));
+    }
+
+    if (getReadTimeout() != null) {
+      model.add(implNode, MpRepositoryVocabulary.READ_TIMEOUT, vf.createLiteral(getReadTimeout()));
     }
 
     if (this.getAuth() != null) {
@@ -292,6 +311,37 @@ public class RESTSailConfig extends AbstractServiceWrappingSailConfig {
 
   protected void setUserAgent(String userAgent) {
     this.userAgent = userAgent;
+  }
+
+  /** A timeout in milliseconds: 0 or more, 0 for no limit. */
+  private static int timeout(IRI property, Literal value) throws SailConfigException {
+    int timeout;
+    try {
+      timeout = value.intValue();
+    } catch (NumberFormatException e) {
+      throw new SailConfigException(property + " must be a number of milliseconds, not \"" + value.getLabel() + "\"");
+    }
+    if (timeout < 0) {
+      throw new SailConfigException(
+          property + " must be 0 (no limit) or a positive number of milliseconds, not " + timeout);
+    }
+    return timeout;
+  }
+
+  public Integer getConnectTimeout() {
+    return connectTimeout;
+  }
+
+  protected void setConnectTimeout(int connectTimeout) {
+    this.connectTimeout = connectTimeout;
+  }
+
+  public Integer getReadTimeout() {
+    return readTimeout;
+  }
+
+  protected void setReadTimeout(int readTimeout) {
+    this.readTimeout = readTimeout;
   }
 
   public RestAuthorization getAuth() {

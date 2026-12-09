@@ -5,6 +5,7 @@
                         classtype="http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
                         inScheme="http://www.researchspace.org/pattern/system/entity/is_listed_in"
                         entity_formRecord="http://www.researchspace.org/pattern/system/entity/formRecord"
+                        entity_coreference="http://www.researchspace.org/pattern/system/entity/coreference"
                         
                         entity_image_main_representation="http://www.researchspace.org/pattern/system/entity/main_image"
                         entity_image="http://www.researchspace.org/pattern/system/entity/images"
@@ -29,6 +30,11 @@
                         type_broader="http://www.researchspace.org/pattern/system/type/broader"
                         type_narrower="http://www.researchspace.org/pattern/system/type/narrower"
                         type_related_type="http://www.researchspace.org/pattern/system/type/related_type"
+                        exact_match="http://www.researchspace.org/pattern/system/term/exact_match"
+                        close_match="http://www.researchspace.org/pattern/system/term/close_match"
+                        broad_match="http://www.researchspace.org/pattern/system/term/broad_match"
+                        narrow_match="http://www.researchspace.org/pattern/system/term/narrow_match"
+                        related_match="http://www.researchspace.org/pattern/system/term/related_match"
 
                         type_typical_parts_of="http://www.researchspace.org/pattern/system/type/typical_parts_of"
                         type_typical_wholes_for="http://www.researchspace.org/pattern/system/type/typical_wholes_for"
@@ -119,7 +125,31 @@
                                               label="Related {{#if entityType}}{{entityType}}{{else}}type{{/if}}" 
                                               placeholder="Enter related {{#if entityType}}{{entityType}}{{else}}type{{/if}}"
                                               nested-form-templates='[[> Platform:NestedFormTemplates_types]]'> 
-            </semantic-form-autocomplete-input> 
+            </semantic-form-autocomplete-input>
+
+            [[!-- Mappings to concepts of other vocabularies (SKOS mapping properties), as in the Term form,
+                  e.g. reference data added with the "Coreference with reference data" dialog, which
+                  lists them as "Name (Dataset)". --]]
+            <semantic-form-select-input for='exact_match'
+                                        label="Exact match"
+                                        placeholder="Select an equivalent concept in another vocabulary">
+            </semantic-form-select-input>
+            <semantic-form-select-input for='close_match'
+                                        label="Close match"
+                                        placeholder="Select a closely matching concept in another vocabulary">
+            </semantic-form-select-input>
+            <semantic-form-select-input for='broad_match'
+                                        label="Broader match"
+                                        placeholder="Select a broader concept in another vocabulary">
+            </semantic-form-select-input>
+            <semantic-form-select-input for='narrow_match'
+                                        label="Narrower match"
+                                        placeholder="Select a narrower concept in another vocabulary">
+            </semantic-form-select-input>
+            <semantic-form-select-input for='related_match'
+                                        label="Related match"
+                                        placeholder="Select a related concept in another vocabulary">
+            </semantic-form-select-input> 
 
             <semantic-form-autocomplete-input   for="entity_preferred_id" 
                                                 label="Preferred identifier"

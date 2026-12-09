@@ -1,0 +1,51 @@
+[[!--
+  Coreferences of the record: the links to entries of reference datasets recorded by the
+  "Coreference with reference data" dialog (rsp:CoreferenceWithRDS), one row per attribute
+  assignment (crm:E13) documenting a link. Included in the Metadata tab of the record forms
+  (rsp:FormMetadataTab); each form declares the field:
+    entity_coreference="http://www.researchspace.org/pattern/system/entity/coreference"
+
+  The form serialises the documentation of each link: the reference entry, the link property,
+  the status, and as hidden inputs the label, user, time-span and procedure. Only the status
+  can be changed (e.g. to rejected). Removing a row and saving removes the link, its documentation and the
+  reference entry the dialog added, once nothing else refers to it (the delete pattern of
+  entity/coreference, the counterpart of the dialog's Remove). Coreferences are added in the
+  dialog only, so the composite has no "add" button (_referenceData.scss), and the section is
+  hidden while there are none.
+
+  Like the dialog, the section is shown only to users with the reconciliation:rds permission
+  (rsp:CoreferenceWithReferenceDataModal). Without it the form has no input for
+  entity_coreference, so the coreferences are not loaded: the form leaves out the fields it
+  declares but has no input for.
+--]]
+[[#if (hasPermission "reconciliation:rds")]]
+<div class="rs-form-coreferences">
+  <div class="semantic-form-input-title">Coreferences</div>
+  <semantic-form-composite-input for="entity_coreference"
+                                 render-header=false
+                                 new-subject-template="/coreference/{{{{raw}}}}{{UUID}}{{{{/raw}}}}/assignment"
+                                 fields='[[fieldDefinitions
+                                          coreference_label="http://www.researchspace.org/pattern/system/entity/primary_appellation"
+                                          coreference_status="http://www.researchspace.org/pattern/system/activity/current_status"
+                                          coreference_assigned="http://www.researchspace.org/pattern/system/coreference/assigned"
+                                          coreference_property="http://www.researchspace.org/pattern/system/attribute_assignment/assigned_property_of_type"
+                                          coreference_carried_out_by="http://www.researchspace.org/pattern/system/coreference/carried_out_by"
+                                          coreference_time_span="http://www.researchspace.org/pattern/system/coreference/time-span"
+                                          coreference_procedure="http://www.researchspace.org/pattern/system/activity/used_specific_technique"
+                                        ]]'>
+    [[!-- shown: the reference entry (its label, e.g. "paper (Wikidata)", or the IRI an identifier
+          holds), how the record is linked to it, and the status; read-only but the status --]]
+    <div class="rs-form-coreferences__row">
+      <semantic-form-select-input for="coreference_assigned" label="Reference entry" readonly=true></semantic-form-select-input>
+      <semantic-form-select-input for="coreference_property" label="Link" readonly=true readonly-resource=true></semantic-form-select-input>
+      <semantic-form-select-input for="coreference_status" label="Status" placeholder="Select the status of this coreference"
+                                  readonly-resource=true>
+      </semantic-form-select-input>
+    </div>
+    <semantic-form-hidden-input for="coreference_label"></semantic-form-hidden-input>
+    <semantic-form-hidden-input for="coreference_carried_out_by"></semantic-form-hidden-input>
+    <semantic-form-hidden-input for="coreference_time_span"></semantic-form-hidden-input>
+    <semantic-form-hidden-input for="coreference_procedure"></semantic-form-hidden-input>
+  </semantic-form-composite-input>
+</div>
+[[/if]]

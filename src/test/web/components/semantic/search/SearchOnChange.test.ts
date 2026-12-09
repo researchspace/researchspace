@@ -84,8 +84,17 @@ describe('SearchOnChange', () => {
     });
   }
 
-  /** The form changes from its current model to the next one. */
+  /**
+   * The form changes from its current model to the next one and, like SemanticForm
+   * after every change of its model, reports its state.
+   */
   function change(searchOnChange: SearchOnChange, next: CompositeValue) {
+    changeOnly(searchOnChange, next);
+    searchOnChange.formStateChanged();
+  }
+
+  /** The form changes its model; its state for the new model is not reported yet. */
+  function changeOnly(searchOnChange: SearchOnChange, next: CompositeValue) {
     const previous = current;
     current = next;
     searchOnChange.formChanged(previous, next);
@@ -160,6 +169,31 @@ describe('SearchOnChange', () => {
     expect(searches).to.have.length(1);
     searchOnChange.formStateChanged();
     expect(searches, 'only once').to.have.length(1);
+  });
+
+  it('waits for the state of the form for the new model before searching', () => {
+    const searchOnChange = create();
+    searchOnChange.searchExecuted();
+    // the state known when the model changes is still the one of the previous model
+    changeOnly(searchOnChange, model({ keyword: [paris], type: ['http://example.com/Person'], dataset: [] }));
+    expect(searches, 'not with the state of the previous model').to.have.length(0);
+    // the new value is being validated
+    ready = false;
+    searchOnChange.formStateChanged();
+    expect(searches, 'not while validating').to.have.length(0);
+    ready = true;
+    searchOnChange.formStateChanged();
+    expect(searches).to.have.length(1);
+  });
+
+  it('searches once for several changes before the form reports its state', () => {
+    const searchOnChange = create();
+    searchOnChange.searchExecuted();
+    changeOnly(searchOnChange, model({ keyword: [paris], type: ['http://example.com/Person'], dataset: [] }));
+    changeOnly(searchOnChange, model({ keyword: [paris], type: ['http://example.com/Person'], dataset: ['gnd'] }));
+    searchOnChange.formStateChanged();
+    searchOnChange.formStateChanged();
+    expect(searches).to.deep.equal([current]);
   });
 
   it('searches once after the delay for several changes', () => {

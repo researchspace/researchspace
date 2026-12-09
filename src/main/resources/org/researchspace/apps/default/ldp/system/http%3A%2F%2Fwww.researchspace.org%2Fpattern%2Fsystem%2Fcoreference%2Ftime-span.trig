@@ -1,0 +1,51 @@
+<http://www.researchspace.org/pattern/system/coreference/time-span/context> {
+  <http://www.researchspace.org/pattern/system/coreference/time-span> a <http://www.researchspace.org/resource/system/fields/Field>,
+      <http://www.w3.org/ns/prov#Entity>, <http://www.w3.org/ns/ldp#Resource>;
+    <http://www.w3.org/2000/01/rdf-schema#label> "Time-span"@en;
+    <http://www.w3.org/2000/01/rdf-schema#comment> "When a coreference was recorded (crm:P4_has_time-span): an E52 Time-Span at the time of saving, with crm:P82_at_some_time_within and a primary appellation."@en;
+    <http://www.researchspace.org/resource/system/fields/domain> <http://www.cidoc-crm.org/cidoc-crm/E13_Attribute_Assignment>;
+    <http://www.researchspace.org/resource/system/fields/range> <http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span>;
+    <http://www.researchspace.org/resource/system/fields/xsdDatatype> <http://www.w3.org/2001/XMLSchema#anyURI>;
+    <http://www.researchspace.org/resource/system/fields/minOccurs> "0";
+    <http://www.researchspace.org/resource/system/fields/maxOccurs> "unbound";
+    <http://www.researchspace.org/resource/system/fields/category> <http://www.researchspace.org/resource/system/category/entity>;
+    <http://www.researchspace.org/resource/system/fields/selectPattern> _:coreference_time_span-select;
+    <http://www.researchspace.org/resource/system/fields/insertPattern> _:coreference_time_span-insert;
+    <http://www.researchspace.org/resource/system/fields/deletePattern> _:coreference_time_span-delete;
+    <http://www.w3.org/ns/prov#wasAttributedTo> <http://www.researchspace.org/resource/user/admin>;
+    <http://www.w3.org/ns/prov#generatedAtTime> "2026-12-09T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+
+  _:coreference_time_span-select a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value WHERE {
+    $subject crm:P4_has_time-span ?value .
+}""" .
+
+  _:coreference_time_span-insert a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """INSERT {
+    $subject crm:P4_has_time-span $value .
+} WHERE {}""" .
+
+  _:coreference_time_span-delete a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """DELETE {
+    ?s ?p ?o .
+} WHERE {
+    {
+      $subject crm:P4_has_time-span $value .
+      BIND($subject AS ?s)
+      BIND(crm:P4_has_time-span AS ?p)
+      BIND($value AS ?o)
+    } UNION {
+      $subject crm:P4_has_time-span $value .
+      $value ?p ?o .
+      BIND($value AS ?s)
+    } UNION {
+      $subject crm:P4_has_time-span $value .
+      $value crm:P1_is_identified_by ?s .
+      ?s crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+      ?s ?p ?o .
+    }
+}""" .
+
+  <http://www.researchspace.org/resource/system/fieldDefinitionContainer> <http://www.w3.org/ns/ldp#contains>
+      <http://www.researchspace.org/pattern/system/coreference/time-span> .
+}

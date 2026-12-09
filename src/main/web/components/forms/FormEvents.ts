@@ -58,7 +58,15 @@ export interface FormEventData {
   /**
    * Triggers save action on the current form
    */
-  'Form.Save': { }
+  'Form.Save': { };
+
+  /**
+   * Reloads the values of the current form from the store, e.g. after another
+   * component changed the resource. Ignored while the form has unsaved changes,
+   * so that they are not lost; saving the form then keeps the other changes, as
+   * the save only writes what changed in the form.
+   */
+  'Form.Reload': { }
 }
 const event: EventMaker<FormEventData> = EventMaker;
 
@@ -70,3 +78,4 @@ export const FormDryRunResults = event('Form.DryRunResults');
 
 export const FormRemoveResource = event('Form.RemoveResource');
 export const FormSave = event('Form.Save');
+export const FormReload = event('Form.Reload');

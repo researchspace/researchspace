@@ -1,4 +1,9 @@
-/** Copyright (c) 2026 ResearchSpace contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/**
+ * Copyright (c) 2026 ResearchSpace contributors.
+ * 
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
 import { expect } from 'chai';
 import * as Handlebars from 'handlebars';
 import { Parser as HtmlParser, Node } from 'html-to-react';
@@ -7,6 +12,18 @@ import { StringsFunctions } from 'platform/api/services/template/functions/Strin
 import { extractTemplateScope } from 'platform/api/module-loader/Registry';
 
 const source: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FCoreferenceWithRDS.html').default;
+const modal: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FCoreferenceWithReferenceDataModal.html').default;
+const simpleCollectionBrowser: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FSimpleCollectionBrowser.html').default;
+const metadataTab: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FFormMetadataTab.html').default;
+const formCoreferences: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2FFormCoreferences.html').default;
+const typeForm: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/data/templates/http%3A%2F%2Fwww.researchspace.org%2Fresource%2Fsystem%2Fforms%2FType.html').default;
+const coreferenceKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fentity%2Fcoreference.trig').default;
+const approximatesKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fplace%2Fapproximates_place.trig').default;
+const pc130Kp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fthing%2FPC130_shows_features_of.trig').default;
+const exactMatchKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fterm%2Fexact_match.trig').default;
+const identifierKp: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/system/http%3A%2F%2Fwww.researchspace.org%2Fpattern%2Fsystem%2Fentity%2Fidentifier.trig').default;
+const resourceTypes: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/authorities/http%3A%2F%2Fwww.researchspace.org%2Fresource%2Fsystem%2Fvocab%2Fresource_type.trig').default;
+const referenceData: string = require('!!raw-loader!../../../../main/resources/org/researchspace/apps/default/ldp/authorities/http%3A%2F%2Fwww.researchspace.org%2Fresource%2Freference_data.trig').default;
 
 const recordIri = 'https://example.org/place/berlin';
 
@@ -57,6 +74,11 @@ function expandServerPartials(markup: string) {
     .replace(/\[\[/g, '{{').replace(/\]\]/g, '}}');
   return Handlebars.create().compile(server, {noEscape: true})({})
     .replace(new RegExp(open, 'g'), '{{').replace(new RegExp(close, 'g'), '}}');
+}
+
+/** Escapes a string for use in a regular expression. */
+function escape(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** Reads a JSON attribute like Registry: entities decoded, line breaks removed, then parsed. */
@@ -210,6 +232,18 @@ describe('Coreference with RDS result groups', () => {
     ]);
   });
 
+  it('passes a record label with a backslash, quotes and a line break on intact', async () => {
+    const recordLabel = 'Foo\\Bar "Baz"\nsecond line';
+    const element = await renderPartial(node => node.name === 'semantic-query' && node.attribs.template === '{{> status}}',
+      'status', {
+        bindings: [{entry: {value: 'https://d-nb.info/gnd/4005728-8'}}],
+        entry: gnd.split('|~|'), viewId: 'rds', recordIri, recordLabel,
+      });
+    expect(jsonAttribute(element.querySelector('mp-event-trigger'), 'data').recordLabel).to.equal(recordLabel);
+    const addAll = (await renderGroupAction([gnd, wikidata], [], {recordLabel})).querySelector('mp-event-trigger');
+    expect(jsonAttribute(addAll, 'data').recordLabel).to.equal(recordLabel);
+  });
+
   it('offers no "Add all in group" for a single entry', async () => {
     const element = await render([group([gnd], 'false')]);
     expect(element.querySelector('.rds-group__add-all')).to.equal(null);
@@ -233,9 +267,14 @@ describe('Coreference with RDS result groups', () => {
     expect(source).not.to.contain('-coreference-results');
     const proxies = source.match(/proxy-event-type='Component.Refresh'\s*proxy-targets='([^']*)'/g);
     expect(proxies).to.have.length(2);
-    proxies.forEach(proxy => expect(proxy).to.contain('"{{viewId}}-coreference-status"'));
-    // ...and the form of the record on the page the dialog was opened from, in the background
-    proxies.forEach(proxy => expect(proxy).to.contain('"{{recordIri}}-record-form-refresh"'));
+    proxies.forEach(proxy => expect(proxy).to.contain(`proxy-targets='["{{viewId}}-coreference-status"]'`));
+    // ...and reload the form of the record on the page the dialog was opened from, which the form
+    // ignores while it has unsaved changes (no remount of the form any more)
+    const reloads = source.match(/proxy-event-type='Form.Reload'\s*proxy-targets='([^']*)'/g);
+    expect(reloads).to.have.length(2);
+    reloads.forEach(reload => expect(reload).to.contain(`proxy-targets='["{{recordIri}}-resource-form"]'`));
+    expect(source).not.to.contain('record-form-refresh');
+    expect(simpleCollectionBrowser).not.to.contain('record-form-refresh');
   });
 
   it('confirms inline, in a panel of the row or of the group that asked for it', async () => {
@@ -264,11 +303,11 @@ describe('Coreference with RDS result groups', () => {
     expect(panel).to.contain("id='{{panelId}}-form'").and.to.contain("id='{{panelId}}-remove-form'");
     expect(panel).not.to.contain('{{viewId}}-coreference-form');
     const proxies = panel.match(/<mp-event-proxy[\s\S]*?<\/mp-event-proxy>/g);
-    expect(proxies).to.have.length(4);
+    expect(proxies).to.have.length(6);
     proxies.forEach(proxy => expect(proxy).to.match(/on-event-source='\{\{panelId\}\}-(remove-)?form'/));
-    // the background refresh is subscribed before the message replaces the panel
+    // the background refresh and reload are subscribed before the message replaces the panel
     expect(proxies.map(proxy => /proxy-event-type='([^']*)'/.exec(proxy)[1])).to.deep.equal(
-      ['Component.Refresh', 'Component.TemplateUpdate', 'Component.Refresh', 'Component.TemplateUpdate']);
+      ['Component.Refresh', 'Form.Reload', 'Component.TemplateUpdate', 'Component.Refresh', 'Form.Reload', 'Component.TemplateUpdate']);
     proxies.filter(proxy => /TemplateUpdate/.test(proxy))
       .forEach(proxy => expect(proxy).to.contain(`proxy-targets='["{{panelId}}"]'`).and.to.contain('"panelId": "{{panelId}}"'));
     expect(panel.match(/-dismiss-trigger/g)).to.have.length(2);
@@ -335,6 +374,73 @@ describe('Coreference with RDS confirmation', () => {
     expect(element.textContent).to.contain('identifiers of the record');
   });
 
+  it('leaves an entry alone that is already coreferenced, in every insert, by the test of the row status', async () => {
+    const element = await renderConfirm([{iri: 'https://d-nb.info/gnd/4005728-8'}], {linkProperty: 'http://www.w3.org/2004/02/skos/core#closeMatch'});
+    // the same link properties as the status of a row, so that a skipped entry shows as coreferenced
+    // and a link by any other property (e.g. skos:broader) does not block the add
+    const linkProperties = 'VALUES ?coreferenceProperty { crm:P189_approximates crm:P130_shows_features_of '
+      + ['exactMatch', 'closeMatch', 'broadMatch', 'narrowMatch', 'relatedMatch']
+        .map(match => `<http://www.w3.org/2004/02/skos/core#${match}>`).join(' ') + ' }';
+    // the label and description inserts run after the link insert: they leave out the chosen property
+    const chosen = (filter: string) => `(\\s*${escape(filter)})?`;
+    const notCoreferenced = (entry: string) => new RegExp(
+      `FILTER NOT EXISTS \\{\\s*${escape(linkProperties)}\\s*\\$subject \\?coreferenceProperty ${escape(entry)} \\.`
+      + chosen('FILTER(?coreferenceProperty != <http://www.w3.org/2004/02/skos/core#closeMatch>)') + '\\s*\\}'
+      + '\\s*FILTER NOT EXISTS \\{\\s*\\$subject crm:P1_is_identified_by \\?existingIdentifier \\.\\s*'
+      + '\\?existingIdentifier a crm:E42_Identifier ;\\s*crm:P190_has_symbolic_content \\?content \\.'
+      + chosen('FILTER(<http://www.w3.org/2004/02/skos/core#closeMatch> != crm:P1_is_identified_by)') + '\\s*\\}');
+    // e.g. an exact match when "Add all in group" adds close matches: it would share the assignment
+    expect(field(element, 'coreference').insertPattern).to.match(notCoreferenced('$value'));
+    // the form runs the inserts independently: the reference concept is not added for a skipped entry either
+    expect(field(element, 'coreferenceLabel').insertPattern).to.match(notCoreferenced('?place'));
+    expect(field(element, 'coreferenceDescription').insertPattern).to.match(notCoreferenced('?place'));
+    expect(field(element, 'coreference').insertPattern, 'the link insert tests every way')
+      .not.to.contain('FILTER(?coreferenceProperty != ');
+    ['coreferenceLabel', 'coreferenceDescription'].forEach(id => expect(field(element, id).insertPattern, id)
+      .to.contain('FILTER(?coreferenceProperty != <http://www.w3.org/2004/02/skos/core#closeMatch>)')
+      .and.to.contain('FILTER(<http://www.w3.org/2004/02/skos/core#closeMatch> != crm:P130_shows_features_of)'));
+    // the status of a row lists the same link properties
+    expect(source).to.contain(linkProperties.replace('?coreferenceProperty', '?linkProperty'));
+  });
+
+  it('links things as the PC130 construct the record forms show, with a reference thing of the class of the record', async () => {
+    const element = await renderConfirm([{iri: 'https://d-nb.info/gnd/4005728-8', name: 'Berlin (GND)'}],
+      {linkProperty: `${crm}P130_shows_features_of`, recordClass: `${crm}E22_Human-Made_Object`});
+    const insert = field(element, 'coreference').insertPattern;
+    // no direct crm:P130_shows_features_of triple: the node <link> with the record as domain, the entry as range
+    expect(insert).to.contain('$subject ?directProperty ?target .');
+    expect(insert).to.contain('BIND(IF(?property = crm:P130_shows_features_of, ?noDirectLink, ?property) AS ?directProperty)');
+    expect(insert).to.contain('BIND(IF(?property = crm:P130_shows_features_of, ?link, ?noFeaturesLink) AS ?featuresLink)');
+    ['?featuresLink a crm:PC130_shows_features_of .', '$subject crm:P01i_is_domain_of ?featuresLink .',
+      '?featuresLink crm:P01_has_domain $subject .', '?featuresLink crm:P02_has_range $value .',
+      '$value crm:P02i_is_range_of ?featuresLink .'].forEach(triple => expect(insert).to.contain(triple));
+    // the entry is added as a thing of the class of the record, with our appellation, like a reference place
+    const label = field(element, 'coreferenceLabel').insertPattern;
+    expect(label).to.contain('FILTER(?property IN (crm:P189_approximates, crm:P130_shows_features_of, ');
+    expect(label).to.contain(`IF(?property = crm:P130_shows_features_of, <${crm}E22_Human-Made_Object>, `);
+    expect(label).to.contain('BIND(IF(?property IN (crm:P189_approximates, crm:P130_shows_features_of), IRI(CONCAT(');
+    expect(field(element, 'coreferenceDescription').insertPattern)
+      .to.contain('IN (crm:P189_approximates, crm:P130_shows_features_of, ');
+    // without the class of the record: a generic thing
+    const generic = await renderConfirm([{iri: 'https://d-nb.info/gnd/4005728-8'}], {linkProperty: `${crm}P130_shows_features_of`});
+    expect(field(generic, 'coreferenceLabel').insertPattern).to.contain('IF(?property = crm:P130_shows_features_of, crm:E70_Thing, ');
+  });
+
+  it('passes the class of the record on to the confirmation', async () => {
+    const element = await renderGroupAction([gnd, wikidata], [], {linkProperty: `${crm}P130_shows_features_of`, recordClass: `${crm}E22_Human-Made_Object`});
+    expect(jsonAttribute(element.querySelector('mp-event-trigger'), 'data').recordClass).to.equal(`${crm}E22_Human-Made_Object`);
+    expect(modal).to.contain('{{#if resourceOntologyClass}}"recordClass": "{{resourceOntologyClass}}",{{/if}}');
+  });
+
+  it('uses the procedure of the resource_type vocabulary without writing it', async () => {
+    const insert = field(await renderConfirm([{iri: 'https://d-nb.info/gnd/4005728-8'}]), 'coreference').insertPattern;
+    expect(insert).to.contain('?assignment crm:P33_used_specific_technique ?procedure .');
+    expect(insert).not.to.contain('?procedure a crm:E29_Design_or_Procedure');
+    expect(insert).not.to.contain('?procedureAppellation');
+    expect(resourceTypes).to.match(/<http:\/\/www\.researchspace\.org\/resource\/system\/vocab\/resource_type\/inline_rds_search>\s*a crm:E29_Design_or_Procedure;/);
+    expect(referenceData).to.match(/<http:\/\/www\.researchspace\.org\/resource\/reference_data> a crm:E32_Authority_Document;/);
+  });
+
   it('documents the link with a verified attribute assignment of the link property', async () => {
     const element = await renderConfirm([{iri: 'https://sws.geonames.org/2950159/'}], {linkProperty: `${crm}P189_approximates`});
     const insert = field(element, 'coreference').insertPattern;
@@ -358,7 +464,7 @@ describe('Coreference with RDS confirmation', () => {
     expect(label).to.contain('FILTER(?property IN (crm:P189_approximates, ');
     expect(label).to.contain('?place a ?placeClass');
     expect(label).to.contain(
-      'BIND(IF(?property = crm:P189_approximates, crm:E53_Place, <http://www.w3.org/2004/02/skos/core#Concept>) AS ?placeClass)');
+      'BIND(IF(?property = crm:P189_approximates, crm:E53_Place, IF(?property = crm:P130_shows_features_of, crm:E70_Thing, <http://www.w3.org/2004/02/skos/core#Concept>)) AS ?placeClass)');
     expect(label).to.contain('?placeAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation>');
   });
 });
@@ -376,13 +482,17 @@ describe('Coreference with RDS link property and removal', () => {
     expect(jsonAttribute(addAll, 'data')).not.to.have.property('linkProperty');
   });
 
-  it('counts direct P189 / P130 links as coreferenced as well as identifiers', async () => {
+  it('counts direct P189 / P130 links and PC130 nodes as coreferenced as well as identifiers', async () => {
     const element = await render([group([gnd, wikidata])]);
     const query = element.querySelector('.rds-group__header semantic-query').getAttribute('query');
     expect(query).to.contain('VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch>');
+    const pc130 = 'crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range';
+    expect(query).to.contain(pc130);
     const rowQueries = Array.from(element.querySelectorAll('.rds-group__actions semantic-query'))
       .map(node => node.getAttribute('query'));
     rowQueries.forEach(rowQuery => expect(rowQuery).to.contain('crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch>'));
+    // every status and duplicate query of the template follows the PC130 path too
+    expect(source.match(/VALUES \?linkProperty \{/g).length).to.equal(source.split(pc130).length - 1);
   });
 
   it('removes a coreference through its link IRI, never with the record as the subject', async () => {
@@ -503,14 +613,93 @@ describe('Coreference with RDS for concepts (SKOS matches)', () => {
   });
 });
 
+describe('Coreferences of the record forms', () => {
+  const sparql = (trig: string) => (trig.match(/sp#text> """([\s\S]*?)""" \./g) || []).join('\n');
+
+  it('lists the coreferences in the Metadata tab of every form that includes it', () => {
+    expect(metadataTab).to.contain('[[> rsp:FormCoreferences]]');
+    expect(formCoreferences).to.contain('<semantic-form-composite-input for="entity_coreference"');
+    // only for users who may use the dialog: without an input the form does not load the field
+    expect(formCoreferences.replace(/\[\[!--[\s\S]*?--\]\]/g, '').trim())
+      .to.match(/^\[\[#if \(hasPermission "reconciliation:rds"\)\]\][\s\S]*\[\[\/if\]\]$/);
+    // the documentation of each link is serialised: the reference entry, the link and the status shown,
+    // the rest hidden; the generated label ("Coreference of <record> with <IRI>") does not tell the entry
+    ['coreference_label', 'coreference_carried_out_by', 'coreference_time_span', 'coreference_procedure']
+      .forEach(id => expect(formCoreferences).to.contain(`<semantic-form-hidden-input for="${id}">`));
+    expect(formCoreferences).to.contain('<semantic-form-select-input for="coreference_assigned" label="Reference entry" readonly=true>');
+    expect(formCoreferences).to.contain('<semantic-form-select-input for="coreference_property" label="Link" readonly=true');
+    expect(formCoreferences).to.contain('<semantic-form-select-input for="coreference_status"');
+  });
+
+  it('selects the assignments of the dialog and removes what the dialog\'s Remove removes', () => {
+    const patterns = sparql(coreferenceKp);
+    expect(patterns).to.contain('$subject crm:P140i_was_attributed_by ?value .\n    ?value crm:P33_used_specific_technique <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search>');
+    const remove = /\[\[!-- Every branch starts from constant IRIs[\s\S]*?\{\{\/each\}\}/.exec(source)[0];
+    // the kinds of triples both remove: the assignment and its nodes, the back-links, the link (direct,
+    // P189 inverse, identifier, PC130 node and the links to it), the reference entry's class, labels and description
+    const kinds = [
+      'crm:P140i_was_attributed_by', 'crm:P33i_was_used_by', 'crm:P189i_is_approximated_by', 'crm:E42_Identifier',
+      'crm:P01i_is_domain_of', 'crm:P02i_is_range_of', 'crm:E53_Place', 'skos/core#Concept', 'skos/core#prefLabel',
+      'crm:P67i_is_referred_to_by', 'crm:P1_is_identified_by', 'http://www.researchspace.org/resource/reference_data',
+    ];
+    kinds.forEach(kind => {
+      expect(remove, `dialog: ${kind}`).to.contain(kind);
+      expect(patterns, `entity/coreference: ${kind}`).to.contain(kind);
+    });
+  });
+
+  it('cleans up the documentation when a link is removed in a record form', () => {
+    const assignment = 'crm:P140_assigned_attribute_to $subject';
+    [['approximates_place', approximatesKp, 'crm:P177_assigned_property_of_type crm:P189_approximates'],
+     ['PC130_shows_features_of', pc130Kp, 'crm:P177_assigned_property_of_type crm:P130_shows_features_of'],
+     ['exact_match', exactMatchKp, 'crm:P177_assigned_property_of_type skos:exactMatch']].forEach(([name, kp, property]) => {
+      const patterns = sparql(kp);
+      expect(patterns, name).to.contain(assignment).and.to.contain(property);
+      // the reference entry only once nothing else refers to it
+      expect(patterns, name).to.match(/FILTER NOT EXISTS \{\s*\?referrer \?referringProperty/);
+      expect(patterns, `${name}: the reference entry`).to.contain('http://www.researchspace.org/resource/reference_data/');
+    });
+    expect(typeForm, 'types show the SKOS matches of the dialog').to.contain("<semantic-form-select-input for='exact_match'");
+  });
+
+  it('lists as other identifiers no appellations of the dedicated inputs (address, contact points, names)', () => {
+    const exclusion = /FILTER NOT EXISTS \{\s*\?value crm:P2_has_type \?appellationType \.\s*FILTER\(STRSTARTS\(STR\(\?appellationType\), \\"http:\/\/www\.researchspace\.org\/resource\/system\/vocab\/appellation_type\/\\"\)\)\s*\}/;
+    ['selectPattern', 'valueSetPattern', 'autosuggestionPattern'].forEach(pattern => {
+      const node = new RegExp(`fields/${pattern}> (_:[\\w-]+);`).exec(identifierKp)[1];
+      const start = identifierKp.indexOf('"""', identifierKp.indexOf(`${node} a <http://spinrdf.org/sp#Query>`)) + 3;
+      expect(identifierKp.slice(start, identifierKp.indexOf('"""', start)), pattern).to.match(exclusion);
+    });
+  });
+
+  it('removes without UNION, which deadlocks the ephedra federation the Place, Site and Organisation forms write to', () => {
+    const deletePattern = (kp: string) => {
+      const node = /fields\/deletePattern> (_:[\w-]+);/.exec(kp)[1];
+      const start = kp.indexOf('"""', kp.indexOf(`${node} a <http://spinrdf.org/sp#Query>`)) + 3;
+      return kp.slice(start, kp.indexOf('"""', start));
+    };
+    [['entity/coreference', coreferenceKp], ['approximates_place', approximatesKp], ['PC130_shows_features_of', pc130Kp],
+     ['exact_match', exactMatchKp], ['entity/identifier', identifierKp]].forEach(([name, kp]) => {
+      const code = deletePattern(kp).split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+      expect(code, name).not.to.match(/\bUNION\b/);
+      // operations end with the closing brace of their WHERE (a ";" inside one separates predicates)
+      const operations = code.split(/\}\s*;\s*\n(?=\s*DELETE)/);
+      expect(operations.length, `${name}: operations`).to.be.greaterThan(1);
+      // every operation is anchored on $subject or $value
+      operations.forEach(operation => expect(operation, name).to.match(/\$(subject|value)/));
+    });
+  });
+});
+
 describe('Coreference with RDS patterns on Blazegraph', () => {
   it('uses EXISTS only as FILTER (NOT) EXISTS, never inside an expression', () => {
     // Blazegraph evaluates EXISTS inside an expression (e.g. FILTER(?a || NOT EXISTS {...}) or IF(EXISTS ...))
     // differently from the standard, which dropped the label and description of concepts; FILTER and
     // BOUND over an OPTIONAL do the same and are evaluated alike everywhere
-    const markup = source.replace(/\[\[!--[\s\S]*?--\]\]/g, '');
-    const misuse = markup.match(/(\|\||&&|\(|,)\s*(NOT\s+)?EXISTS\s*\{/g) || [];
-    expect(misuse).to.deep.equal([]);
+    [source, coreferenceKp, approximatesKp, pc130Kp, exactMatchKp].forEach((text, index) => {
+      const markup = text.replace(/\[\[!--[\s\S]*?--\]\]/g, '');
+      const misuse = markup.match(/(\|\||&&|\(|,)\s*(NOT\s+)?EXISTS\s*\{/g) || [];
+      expect(misuse, `file ${index}`).to.deep.equal([]);
+    });
   });
 });
 

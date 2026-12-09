@@ -21,7 +21,13 @@
   content of a dialog is shown by the overlay system and does not inherit the
   variables of the surrounding template, so everything it needs is passed
   through the options of the inline-template.
+
+  The feature is optional: the button is shown only to users with the
+  reconciliation:rds permission, granted to roles in shiro.ini, e.g.
+    admin = ..., reconciliation:rds
+  (reconciliation:* grants every reconciliation service).
 --]]
+[[#if (hasPermission "reconciliation:rds")]]
 [[!-- always one row; ?searchLabel is unbound when the record has no label --]]
 <semantic-query query='SELECT ?item ?searchLabel WHERE {
                          BIND(<{{iri}}> as ?item) .
@@ -46,7 +52,8 @@
                             options='{
                                     "viewId": "{{viewId}}",
                                     "recordIri": "{{iri}}",
-                                    {{#if bindings.0.searchLabel}}"recordLabel": "{{bindings.0.searchLabel.value}}",{{/if}}
+                                    {{#if resourceOntologyClass}}"recordClass": "{{resourceOntologyClass}}",{{/if}}
+                                    {{#if bindings.0.searchLabel}}"recordLabel": {{stringify bindings.0.searchLabel.value}},{{/if}}
                                     {{#if collection}}"scheme": "{{collection}}",{{/if}}
                                     {{#if coreferenceDatasets}}"datasets": "{{coreferenceDatasets}}",{{/if}}
                                     {{#if coreferenceTypes}}
@@ -87,3 +94,4 @@
     </mp-overlay-dialog>
   </template>
 </semantic-query>
+[[/if]]

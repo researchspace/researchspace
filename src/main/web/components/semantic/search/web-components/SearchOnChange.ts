@@ -27,8 +27,9 @@ export interface SearchOnChangeOptions {
  * Runs a form-based search again when one of the given fields changes, once the
  * user has searched:
  *
- * - a change is kept while the form is loading or validating, and searched for once
- *   the form is ready, so that the results do not lag behind the inputs;
+ * - a change is searched for once the form has reported its state for it and is
+ *   ready (not loading or validating), so that the results do not lag behind the
+ *   inputs and are never run with a value that is still being validated;
  * - when the form cannot be submitted (e.g. a required keyword is empty), the change
  *   is dropped quietly: the errors are shown only by an explicit search;
  * - several changes within the delay result in one search.
@@ -47,7 +48,13 @@ export class SearchOnChange {
     this.clearTimer();
   }
 
-  /** To be called with the previous and the new model, once the new one is in place. */
+  /**
+   * To be called with the previous and the new model, once the new one is in place.
+   * The search itself waits for the next {@link formStateChanged}: the form reports
+   * its loading/validation state for a new model only after the model is in place,
+   * so the state known at this point may still be the one of the previous model.
+   * This also makes several changes in a row result in one search.
+   */
   formChanged(previous: CompositeValue | undefined, next: CompositeValue) {
     if (!this.searched || !changedFields(previous, next, this.options.fieldIds)) {
       return;
@@ -59,12 +66,13 @@ export class SearchOnChange {
         this.timer = undefined;
         this.searchIfPending();
       }, this.options.delay);
-    } else {
-      this.searchIfPending();
     }
   }
 
-  /** To be called when the loading/validation state of the form changes. */
+  /**
+   * To be called whenever the form reports its loading/validation state, which it
+   * does after every change of its model as well.
+   */
   formStateChanged() {
     this.searchIfPending();
   }

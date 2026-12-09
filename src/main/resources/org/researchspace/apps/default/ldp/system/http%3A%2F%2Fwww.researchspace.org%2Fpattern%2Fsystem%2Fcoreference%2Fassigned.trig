@@ -1,0 +1,51 @@
+<http://www.researchspace.org/pattern/system/coreference/assigned/context> {
+  <http://www.researchspace.org/pattern/system/coreference/assigned> a <http://www.researchspace.org/resource/system/fields/Field>,
+      <http://www.w3.org/ns/prov#Entity>, <http://www.w3.org/ns/ldp#Resource>;
+    <http://www.w3.org/2000/01/rdf-schema#label> "Assigned"@en;
+    <http://www.w3.org/2000/01/rdf-schema#comment> "The target of a coreference (crm:P141_assigned): the reference entry, or the identifier holding it, whatever its class (reference concepts are skos:Concept)."@en;
+    <http://www.researchspace.org/resource/system/fields/domain> <http://www.cidoc-crm.org/cidoc-crm/E13_Attribute_Assignment>;
+    <http://www.researchspace.org/resource/system/fields/range> <http://www.cidoc-crm.org/cidoc-crm/E1_CRM_Entity>;
+    <http://www.researchspace.org/resource/system/fields/xsdDatatype> <http://www.w3.org/2001/XMLSchema#anyURI>;
+    <http://www.researchspace.org/resource/system/fields/minOccurs> "0";
+    <http://www.researchspace.org/resource/system/fields/maxOccurs> "unbound";
+    <http://www.researchspace.org/resource/system/fields/category> <http://www.researchspace.org/resource/system/category/entity>;
+    <http://www.researchspace.org/resource/system/fields/selectPattern> _:coreference_assigned-select;
+    <http://www.researchspace.org/resource/system/fields/insertPattern> _:coreference_assigned-insert;
+    <http://www.researchspace.org/resource/system/fields/deletePattern> _:coreference_assigned-delete;
+    <http://www.w3.org/ns/prov#wasAttributedTo> <http://www.researchspace.org/resource/user/admin>;
+    <http://www.w3.org/ns/prov#generatedAtTime> "2026-12-09T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+
+  _:coreference_assigned-select a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value ?label WHERE {
+    $subject crm:P141_assigned ?value .
+    OPTIONAL {
+      {
+        ?value crm:P1_is_identified_by ?appellation .
+        ?appellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+        ?appellation crm:P190_has_symbolic_content ?label .
+      } UNION {
+        ?value <http://www.w3.org/2004/02/skos/core#prefLabel> ?label .
+      } UNION {
+        ?value a crm:E42_Identifier ;
+               crm:P190_has_symbolic_content ?label .
+      }
+    }
+}""" .
+
+  _:coreference_assigned-insert a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """INSERT {
+    $subject crm:P141_assigned $value .
+} WHERE {}""" .
+
+  _:coreference_assigned-delete a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """DELETE {
+    $subject crm:P141_assigned $value .
+    $value crm:P141i_was_assigned_by $subject .
+} WHERE {
+    $subject crm:P141_assigned $value .
+    OPTIONAL { $value crm:P141i_was_assigned_by $subject . }
+}""" .
+
+  <http://www.researchspace.org/resource/system/fieldDefinitionContainer> <http://www.w3.org/ns/ldp#contains>
+      <http://www.researchspace.org/pattern/system/coreference/assigned> .
+}

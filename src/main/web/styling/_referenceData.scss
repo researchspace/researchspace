@@ -305,3 +305,77 @@
   color: $color-secondary;
   white-space: pre-line;
 }
+
+// Coreferences of a record form (rsp:FormCoreferences, Metadata tab): one row per link recorded by
+// the Coreference with reference data dialog. They are added in the dialog only, so there is no
+// "add" button, and the section is hidden while the record has none.
+.rs-form-coreferences {
+  margin-top: 16px;
+
+  &:not(:has(.composite-input)) {
+    display: none;
+  }
+
+  .cardinality-support__add-value {
+    display: none;
+  }
+
+  // the decorators of the hidden inputs (target, property, user, time-span, procedure) would only
+  // show their description buttons
+  .composite-input > .semantic-form-input-decorator {
+    display: none;
+  }
+
+  // a row has one status: it can be changed or cleared, not removed as a value
+  &__row .cardinality-support__remove-value {
+    display: none;
+  }
+
+  // the fields of a row stay in their grid column; their description buttons would overflow
+  // into the next column, under the next field
+  &__row > * {
+    min-width: 0;
+  }
+
+  // the selects have a minimum width of 230px of their own, wider than the Link and Status
+  // columns on narrower screens: they and the boxes around them shrink to the column instead
+  &__row {
+    .semantic-form-input-decorator__input,
+    .cardinality-support,
+    .cardinality-support__single-instance,
+    .select-text-field {
+      min-width: 0;
+    }
+
+    // _resourceEditView.scss sets the 230px minimum in the record forms, nested five classes deep
+    .Select {
+      min-width: 0 !important;
+    }
+
+    .cardinality-support__single-instance {
+      flex: 1 1 auto;
+    }
+  }
+
+  &__row .semantic-form-input-decorator__description-icon {
+    display: none;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(140px, 1fr) minmax(160px, 1fr);
+    gap: 12px;
+    align-items: end;
+
+    @media (max-width: 640px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+// note under an added / removed message of the dialog
+.rds-panel-note {
+  margin-top: 4px;
+  font-size: 0.9em;
+  opacity: 0.8;
+}

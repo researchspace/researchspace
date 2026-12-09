@@ -1,13 +1,158 @@
 
 <http://www.researchspace.org/pattern/system/thing/PC130_shows_features_of/context> {
   _:genid-8d8fbd71d0f4426191cdf87ac0b4b12f-wpe6kg a <http://spinrdf.org/sp#Query>;
-    <http://spinrdf.org/sp#text> """DELETE {
-  $subject crm:P01i_is_domain_of $value . 
-  $value crm:P01_has_domain $subject .
+    <http://spinrdf.org/sp#text> """# No UNION: on the ephedra (FedX) repository, which the Place, Site and Organisation forms write
+# to, an update whose WHERE has a UNION deadlocks the federation. Simple operations instead, run in
+# order, each anchored on $subject / $value; leaves go before the nodes that lead to them.
+DELETE {
+    $subject crm:P01i_is_domain_of $value .
+    $value crm:P01_has_domain $subject .
 } WHERE {
-  $subject crm:P01i_is_domain_of $value . 
-  $value crm:P01_has_domain $subject .
-  $value a crm:PC130_shows_features_of .
+    $subject crm:P01i_is_domain_of $value .
+    $value crm:P01_has_domain $subject .
+    $value a crm:PC130_shows_features_of .
+} ;
+DELETE {
+    ?s ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P1_is_identified_by|<http://www.w3.org/2004/02/skos/core#inScheme> ?ours .
+    FILTER(STRSTARTS(STR(?ours), \"http://www.researchspace.org/resource/reference_data/\") || ?ours = <http://www.researchspace.org/resource/reference_data>)
+    FILTER NOT EXISTS {
+    ?referrer ?referringProperty ?entry .
+    FILTER(?referrer != $subject && ?referrer != $value && !STRSTARTS(STR(?referrer), \"http://www.researchspace.org/resource/reference_data/\"))
+    FILTER NOT EXISTS { ?referrer crm:P140_assigned_attribute_to $subject }
+    FILTER NOT EXISTS { ?referrer crm:P01_has_domain $subject ; a crm:PC130_shows_features_of }
+    }
+    ?entry crm:P67i_is_referred_to_by ?description .
+    FILTER(STRSTARTS(STR(?description), \"http://www.researchspace.org/resource/reference_data/\"))
+    ?description crm:P1_is_identified_by ?s .
+    ?s ?p ?o .
+} ;
+DELETE {
+    ?s ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P1_is_identified_by|<http://www.w3.org/2004/02/skos/core#inScheme> ?ours .
+    FILTER(STRSTARTS(STR(?ours), \"http://www.researchspace.org/resource/reference_data/\") || ?ours = <http://www.researchspace.org/resource/reference_data>)
+    FILTER NOT EXISTS {
+    ?referrer ?referringProperty ?entry .
+    FILTER(?referrer != $subject && ?referrer != $value && !STRSTARTS(STR(?referrer), \"http://www.researchspace.org/resource/reference_data/\"))
+    FILTER NOT EXISTS { ?referrer crm:P140_assigned_attribute_to $subject }
+    FILTER NOT EXISTS { ?referrer crm:P01_has_domain $subject ; a crm:PC130_shows_features_of }
+    }
+    ?entry crm:P1_is_identified_by|crm:P67i_is_referred_to_by ?s .
+    FILTER(STRSTARTS(STR(?s), \"http://www.researchspace.org/resource/reference_data/\"))
+    ?s ?p ?o .
+} ;
+DELETE {
+    ?entry a ?class .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P1_is_identified_by|<http://www.w3.org/2004/02/skos/core#inScheme> ?ours .
+    FILTER(STRSTARTS(STR(?ours), \"http://www.researchspace.org/resource/reference_data/\") || ?ours = <http://www.researchspace.org/resource/reference_data>)
+    FILTER NOT EXISTS {
+    ?referrer ?referringProperty ?entry .
+    FILTER(?referrer != $subject && ?referrer != $value && !STRSTARTS(STR(?referrer), \"http://www.researchspace.org/resource/reference_data/\"))
+    FILTER NOT EXISTS { ?referrer crm:P140_assigned_attribute_to $subject }
+    FILTER NOT EXISTS { ?referrer crm:P01_has_domain $subject ; a crm:PC130_shows_features_of }
+    }
+    
+    ?entry crm:P1_is_identified_by ?thingAppellation .
+    FILTER(STRSTARTS(STR(?thingAppellation), \"http://www.researchspace.org/resource/reference_data/\"))
+    $subject a ?class .
+    ?entry a ?class .
+} ;
+DELETE {
+    ?entry ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P1_is_identified_by|<http://www.w3.org/2004/02/skos/core#inScheme> ?ours .
+    FILTER(STRSTARTS(STR(?ours), \"http://www.researchspace.org/resource/reference_data/\") || ?ours = <http://www.researchspace.org/resource/reference_data>)
+    FILTER NOT EXISTS {
+    ?referrer ?referringProperty ?entry .
+    FILTER(?referrer != $subject && ?referrer != $value && !STRSTARTS(STR(?referrer), \"http://www.researchspace.org/resource/reference_data/\"))
+    FILTER NOT EXISTS { ?referrer crm:P140_assigned_attribute_to $subject }
+    FILTER NOT EXISTS { ?referrer crm:P01_has_domain $subject ; a crm:PC130_shows_features_of }
+    }
+    VALUES ?p { crm:P1_is_identified_by crm:P67i_is_referred_to_by }
+    ?entry ?p ?o .
+    FILTER(STRSTARTS(STR(?o), \"http://www.researchspace.org/resource/reference_data/\"))
+} ;
+DELETE {
+    ?entry ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P1_is_identified_by|<http://www.w3.org/2004/02/skos/core#inScheme> ?ours .
+    FILTER(STRSTARTS(STR(?ours), \"http://www.researchspace.org/resource/reference_data/\") || ?ours = <http://www.researchspace.org/resource/reference_data>)
+    FILTER NOT EXISTS {
+    ?referrer ?referringProperty ?entry .
+    FILTER(?referrer != $subject && ?referrer != $value && !STRSTARTS(STR(?referrer), \"http://www.researchspace.org/resource/reference_data/\"))
+    FILTER NOT EXISTS { ?referrer crm:P140_assigned_attribute_to $subject }
+    FILTER NOT EXISTS { ?referrer crm:P01_has_domain $subject ; a crm:PC130_shows_features_of }
+    }
+    ?entry <http://www.w3.org/2004/02/skos/core#inScheme> <http://www.researchspace.org/resource/reference_data> .
+    VALUES ?p { <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://www.w3.org/2004/02/skos/core#inScheme> }
+    ?entry ?p ?o .
+    FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> || ?o = <http://www.w3.org/2004/02/skos/core#Concept>)
+    FILTER(?p != <http://www.w3.org/2004/02/skos/core#inScheme> || ?o = <http://www.researchspace.org/resource/reference_data>)
+} ;
+DELETE {
+    ?s ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?a crm:P140_assigned_attribute_to $subject ;
+    crm:P141_assigned ?entry ;
+    crm:P177_assigned_property_of_type crm:P130_shows_features_of .
+    ?a crm:P4_has_time-span|crm:P67i_is_referred_to_by ?node .
+    ?node crm:P1_is_identified_by ?s .
+    ?s ?p ?o .
+} ;
+DELETE {
+    ?s ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?a crm:P140_assigned_attribute_to $subject ;
+    crm:P141_assigned ?entry ;
+    crm:P177_assigned_property_of_type crm:P130_shows_features_of .
+    ?a crm:P1_is_identified_by|crm:P4_has_time-span|crm:P67i_is_referred_to_by ?s .
+    ?s ?p ?o .
+} ;
+DELETE {
+    ?record crm:P140i_was_attributed_by ?a .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?a crm:P140_assigned_attribute_to $subject ;
+    crm:P141_assigned ?entry ;
+    crm:P177_assigned_property_of_type crm:P130_shows_features_of .
+    ?a crm:P140_assigned_attribute_to ?record .
+    ?record crm:P140i_was_attributed_by ?a .
+} ;
+DELETE {
+    ?procedure crm:P33i_was_used_by ?a .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?a crm:P140_assigned_attribute_to $subject ;
+    crm:P141_assigned ?entry ;
+    crm:P177_assigned_property_of_type crm:P130_shows_features_of .
+    ?a crm:P33_used_specific_technique ?procedure .
+    ?procedure crm:P33i_was_used_by ?a .
+} ;
+DELETE {
+    ?a ?p ?o .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    ?a crm:P140_assigned_attribute_to $subject ;
+    crm:P141_assigned ?entry ;
+    crm:P177_assigned_property_of_type crm:P130_shows_features_of .
+    ?a ?p ?o .
+} ;
+DELETE {
+    $value crm:P02_has_range ?entry .
+    ?entry crm:P02i_is_range_of $value .
+} WHERE {
+    $value crm:P02_has_range ?entry .
+    OPTIONAL { ?entry crm:P02i_is_range_of $value . }
 }""" .
   
   <http://www.researchspace.org/pattern/system/thing/PC130_shows_features_of> a <http://www.researchspace.org/resource/system/fields/Field>,

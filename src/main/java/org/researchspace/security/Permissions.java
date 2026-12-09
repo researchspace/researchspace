@@ -388,6 +388,16 @@ public class Permissions {
         public static final String DATA_QUALITY_INFO = "job:info:data-quality";
     }
 
+    @PermissionsDocGroup(desc = "Permissions for optional reconciliation features (matching records against reference data services).")
+    public static class RECONCILIATION {
+        @PermissionsDocField(desc = "Grants permission to use the reconciliation feature of the given service in the user interface. "
+                + "It shows or hides the feature only: the service itself is queried through the SPARQL endpoint.", pattern = "reconciliation:{service}")
+        public static final String PREFIX = "reconciliation:";
+
+        @PermissionsDocField(desc = "Grants permission to use the \"Coreference with reference data\" dialog, which searches the Swiss Art Research Reference Data Service (RDS).")
+        public static final String RDS = "reconciliation:rds";
+    }
+
     @PermissionsDocGroup(desc = "Permissions for accessing proxy services.")
     public static class PROXY {
 

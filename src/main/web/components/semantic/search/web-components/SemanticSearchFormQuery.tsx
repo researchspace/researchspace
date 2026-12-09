@@ -96,8 +96,9 @@ export interface SemanticFormBasedQueryConfig {
    * IDs of fields whose change runs the search again, without the submit button,
    * e.g. `search-on-change='["type"]'` for a type filter next to a keyword input.
    *
-   * Only once a search has been executed. A change made while the form is loading is
-   * searched for when the form is ready; when the form cannot be submitted (e.g. a
+   * Only once a search has been executed from the form (results of `default-query` do
+   * not count). A change made while the form is loading or validating is searched for
+   * when the form is ready; when the form cannot be submitted (e.g. a
    * required input is empty) the change is not searched for, and no errors are shown.
    */
   searchOnChange?: ReadonlyArray<string>;

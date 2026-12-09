@@ -1,4 +1,9 @@
-/** Copyright (c) 2026 ResearchSpace contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/**
+ * Copyright (c) 2026 ResearchSpace contributors.
+ * 
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
 import { createElement } from 'react';
 import { expect } from 'chai';
 import { mount } from 'platform-tests/configuredEnzyme';

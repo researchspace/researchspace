@@ -1,0 +1,52 @@
+<http://www.researchspace.org/pattern/system/attribute_assignment/assigned_property_of_type/context> {
+  <http://www.researchspace.org/pattern/system/attribute_assignment/assigned_property_of_type> a <http://www.researchspace.org/resource/system/fields/Field>,
+      <http://www.w3.org/ns/prov#Entity>, <http://www.w3.org/ns/ldp#Resource>;
+    <http://www.w3.org/2000/01/rdf-schema#label> "Assigned property of type"@en;
+    <http://www.w3.org/2000/01/rdf-schema#comment> "The property the attribute assignment assigned (crm:P177_assigned_property_of_type), e.g. crm:P189_approximates for a coreference of a place."@en;
+    <http://www.researchspace.org/resource/system/fields/domain> <http://www.cidoc-crm.org/cidoc-crm/E13_Attribute_Assignment>;
+    <http://www.researchspace.org/resource/system/fields/range> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property>;
+    <http://www.researchspace.org/resource/system/fields/xsdDatatype> <http://www.w3.org/2001/XMLSchema#anyURI>;
+    <http://www.researchspace.org/resource/system/fields/minOccurs> "0";
+    <http://www.researchspace.org/resource/system/fields/maxOccurs> "unbound";
+    <http://www.researchspace.org/resource/system/fields/category> <http://www.researchspace.org/resource/system/category/entity>;
+    <http://www.researchspace.org/resource/system/fields/selectPattern> _:attribute_assignment_assigned_property_of_type-select;
+    <http://www.researchspace.org/resource/system/fields/insertPattern> _:attribute_assignment_assigned_property_of_type-insert;
+    <http://www.researchspace.org/resource/system/fields/deletePattern> _:attribute_assignment_assigned_property_of_type-delete;
+    <http://www.w3.org/ns/prov#wasAttributedTo> <http://www.researchspace.org/resource/user/admin>;
+    <http://www.w3.org/ns/prov#generatedAtTime> "2026-12-09T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+
+  _:attribute_assignment_assigned_property_of_type-select a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """SELECT DISTINCT ?value ?label WHERE {
+    $subject crm:P177_assigned_property_of_type ?value .
+    # the properties of the Coreference dialog in words, other properties by their label or local name
+    OPTIONAL {
+      VALUES (?value ?propertyLabel) {
+        (crm:P189_approximates "approximates")
+        (crm:P130_shows_features_of "shows features of")
+        (crm:P1_is_identified_by "is identified by")
+        (<http://www.w3.org/2004/02/skos/core#exactMatch> "exact match")
+        (<http://www.w3.org/2004/02/skos/core#closeMatch> "close match")
+        (<http://www.w3.org/2004/02/skos/core#broadMatch> "broader match")
+        (<http://www.w3.org/2004/02/skos/core#narrowMatch> "narrower match")
+        (<http://www.w3.org/2004/02/skos/core#relatedMatch> "related match")
+      }
+    }
+    OPTIONAL { ?value rdfs:label ?rdfsLabel . FILTER(LANG(?rdfsLabel) IN ("en", "")) }
+    BIND(COALESCE(?propertyLabel, ?rdfsLabel, REPLACE(STR(?value), "^.*[/#]", "")) AS ?label)
+}""" .
+
+  _:attribute_assignment_assigned_property_of_type-insert a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """INSERT {
+    $subject crm:P177_assigned_property_of_type $value .
+} WHERE {}""" .
+
+  _:attribute_assignment_assigned_property_of_type-delete a <http://spinrdf.org/sp#Query>;
+    <http://spinrdf.org/sp#text> """DELETE {
+    $subject crm:P177_assigned_property_of_type $value .
+} WHERE {
+    $subject crm:P177_assigned_property_of_type $value .
+}""" .
+
+  <http://www.researchspace.org/resource/system/fieldDefinitionContainer> <http://www.w3.org/ns/ldp#contains>
+      <http://www.researchspace.org/pattern/system/attribute_assignment/assigned_property_of_type> .
+}

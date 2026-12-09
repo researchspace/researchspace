@@ -70,6 +70,8 @@ interface State {
   readonly error?: string;
   readonly defaultTab?: any
   readonly tabSource?: any
+  /** Changed to reload the form from the store, see {@link FormEvents.FormReload}. */
+  readonly formKey?: number
 }
 
 const BROWSER_PERSISTENCE = BrowserPersistence.adapter<ValuePatch>();
@@ -183,6 +185,15 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
 
       this.cancellation.map(
         listen({
+          target: this.props.id,
+          eventType: FormEvents.FormReload,
+        })
+      ).observe({
+        value: () => this.reload(),
+      });
+
+      this.cancellation.map(
+        listen({
           eventType: TabsEvents.TabSelected,
         })
       ).observe({
@@ -196,6 +207,25 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
   componentWillUnmount() {
     this.cancellation.cancelAll();
     this.unmounted = true;
+  }
+
+  /**
+   * Reloads the form from the store, unless it has unsaved changes or is not loaded
+   * yet: the form is mounted again, which loads its values and calls onLoaded.
+   */
+  public reload() {
+    if (!this.initialState || this.state.submitting || this.hasUnsavedChanges()) {
+      return;
+    }
+    this.initialState = undefined;
+    this.setState((state) => ({ model: undefined, modelState: undefined, formKey: (state.formKey || 0) + 1 }));
+  }
+
+  /** Whether the user changed a value of the form since it was loaded. */
+  public hasUnsavedChanges(): boolean {
+    return Boolean(
+      this.initialState && this.state.model && computeValuePatch(this.initialState.model, this.state.model) !== null
+    );
   }
 
   private validateFields() {
@@ -236,6 +266,7 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
     }
 
     const formProps: SemanticFormProps & Props<SemanticForm> = {
+      key: this.state.formKey || 0,
       ref: (form: SemanticForm) => {
         this.form = form;
       },

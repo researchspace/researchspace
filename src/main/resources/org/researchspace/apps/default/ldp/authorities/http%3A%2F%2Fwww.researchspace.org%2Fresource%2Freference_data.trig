@@ -1,0 +1,18 @@
+@prefix crm: <http://www.cidoc-crm.org/cidoc-crm/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<http://www.researchspace.org/resource/reference_data> {
+
+  # The scheme of the reference concepts that the "Coreference with reference data" dialog
+  # (rsp:CoreferenceWithRDS) adds for a SKOS match of a concept or type: the entry of a
+  # reference dataset (e.g. Getty AAT, Wikidata), with its RDS name as skos:prefLabel and
+  # skos:inScheme this scheme. Removing the last match to such a concept removes it again;
+  # concepts that are not in this scheme are never removed.
+  <http://www.researchspace.org/resource/reference_data> a crm:E32_Authority_Document;
+    rdfs:label "Reference data";
+    crm:P1_is_identified_by <http://www.researchspace.org/resource/reference_data/primary_appellation> .
+
+  <http://www.researchspace.org/resource/reference_data/primary_appellation> a crm:E41_Appellation;
+    crm:P190_has_symbolic_content "Reference data";
+    crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+}

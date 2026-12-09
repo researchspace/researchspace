@@ -29,6 +29,8 @@
                                                match per entry in a menu (exact, close, broader,
                                                narrower, related match), passed on as matchProperty
                                                with matchName / matchLabel for the texts
+    recordClass  (optional) the class of the record: for P130, the class of the reference
+                 entry the dialog adds (crm:E70_Thing when not set)
 
   When types / datasets are not given nothing is preselected, i.e. the search
   is not restricted. All the types and datasets of the service are always
@@ -52,7 +54,12 @@
         crm:P190_has_symbolic_content "IRI of the reference entry" ;
         crm:P2_has_type <identifier type of the dataset, e.g. .../vocab/identifier/gnd_id> .
 
-    <record> crm:P189_approximates <entry IRI> .         # or crm:P130_shows_features_of
+    <record> crm:P189_approximates <entry IRI> .         # places
+
+    <record> crm:P01i_is_domain_of <link> .              # P130, as the PC130 construct the record
+    <link> a crm:PC130_shows_features_of ;               # forms show (thing/PC130_shows_features_of)
+        crm:P01_has_domain <record> ;
+        crm:P02_has_range <entry IRI> .
 
   The attribute assignment documenting it (the "local link event"):
 
@@ -65,7 +72,13 @@
         crm:P14_carried_out_by <logged-in user> ;         # ?__useruri__, as in the entity form records
         crm:P4_has_time-span <timespan> ;                 # crm:E52_Time-Span, P82_at_some_time_within NOW()
         crm:P33_used_specific_technique
-            <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .   # crm:E29_Design_or_Procedure
+            <http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> .   # crm:E29_Design_or_Procedure,
+                                                     # defined in the resource_type vocabulary
+
+  The record forms show these assignments in the Coreferences of their Metadata tab
+  (rsp:FormCoreferences, KP entity/coreference); removing one there removes the same as the
+  Remove of this dialog. The KPs of the links (approximates_place, PC130_shows_features_of,
+  term/*_match, entity/identifier) also remove the assignment when the link is removed.
 
   With crm:P189_approximates the reference place becomes a place of the system, in the
   shape the approximates_place KP lists (a class and a primary appellation), labelled with
@@ -80,6 +93,10 @@
     <...>/primary_appellation a crm:E41_Appellation ;
         crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> ;
         crm:P190_has_symbolic_content "Berlin (GeoNames)" .
+
+  With P130 the reference entry becomes a thing of the class of the record (recordClass, e.g.
+  crm:E22_Human-Made_Object), with a primary appellation and description in the same shape, so that
+  the range of the PC130 construct lists it.
 
   A concept linked by a SKOS match is added as a skos:Concept labelled only with skos:prefLabel
   "Painting (AAT)", like the terms of the system, and put in the scheme <http://www.researchspace.org/resource/reference_data>,
@@ -129,6 +146,32 @@
 
 [[!-- Concepts (linkProperty skos:mappingRelation): the user chooses the SKOS mapping relation in a menu,
       passed on as matchProperty. [[group]] selects the references of the whole group or of the row. --]]
+[[!-- Adds only for an entry that is not coreferenced yet, by the same test as the status of a row:
+      an identifier of the record with the entry IRI as content, one of the link properties of
+      this dialog to the entry, or a PC130 node of the record with the entry as its range. Used
+      by every insert of the confirmation (the link, the label and the description of the reference
+      place or concept), which the form runs independently of each other: an entry already linked in another way, e.g. as an exact match when "Add all in group"
+      adds close matches, is left alone by all of them. entry and content name the variables of the
+      entry IRI and its string. The form runs the inserts one after the other, the link first: the
+      label and description inserts (otherThanChosen) therefore leave out the link by the chosen
+      property, which the link insert has just made, and only test the other ways. --]]
+[[#*inline "notYetCoreferenced"]]FILTER NOT EXISTS {
+                                        VALUES ?coreferenceProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                        $subject ?coreferenceProperty [[entry]] .
+                                        [[#if otherThanChosen]]FILTER(?coreferenceProperty != <[[> linkProperty]]>)[[/if]]
+                                      }
+                                      FILTER NOT EXISTS {
+                                        $subject crm:P1_is_identified_by ?existingIdentifier .
+                                        ?existingIdentifier a crm:E42_Identifier ;
+                                                            crm:P190_has_symbolic_content [[content]] .
+                                        [[#if otherThanChosen]]FILTER(<[[> linkProperty]]> != crm:P1_is_identified_by)[[/if]]
+                                      }
+                                      FILTER NOT EXISTS {
+                                        $subject crm:P01i_is_domain_of ?existingFeaturesLink .
+                                        ?existingFeaturesLink a crm:PC130_shows_features_of ;
+                                                              crm:P02_has_range [[entry]] .
+                                        [[#if otherThanChosen]]FILTER(<[[> linkProperty]]> != crm:P130_shows_features_of)[[/if]]
+                                      }[[/inline]]
 [[#*inline "matchMenu"]]
 <bs-dropdown-button id='{{viewId}}-[[menuId]]' title='[[title]]' pull-right=true>
   [[> matchItem menuId=menuId group=group match="exactMatch" label="exact match"]]
@@ -147,9 +190,9 @@
                             "matchName": "[[match]]",
                             "matchLabel": "[[label]]",
                             "recordIri": "{{recordIri}}",
-                            {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                            {{#if recordLabel}}"recordLabel": {{stringify recordLabel}},{{/if}}
                             {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                            {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                            {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}{{#if recordClass}}"recordClass": "{{recordClass}}",{{/if}}
                             "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}[[#unless group]]-{{rowIndex}}[[/unless]]",
                             "viewId": "{{viewId}}"
                           }'>
@@ -182,8 +225,14 @@
                                   "minOccurs": "0",
                                   "maxOccurs": "unbound",
                                   "insertPattern": "INSERT {
-                                      $subject ?property ?target .
+                                      $subject ?directProperty ?target .
                                       ?approximatedPlace crm:P189i_is_approximated_by $subject .
+
+                                      ?featuresLink a crm:PC130_shows_features_of .
+                                      $subject crm:P01i_is_domain_of ?featuresLink .
+                                      ?featuresLink crm:P01_has_domain $subject .
+                                      ?featuresLink crm:P02_has_range $value .
+                                      $value crm:P02i_is_range_of ?featuresLink .
 
                                       ?identifier crm:P1i_identifies $subject .
                                       ?identifier a crm:E42_Identifier .
@@ -216,12 +265,6 @@
                                       ?timespanAppellation a crm:E41_Appellation .
                                       ?timespanAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
                                       ?timespanAppellation crm:P190_has_symbolic_content ?timespanLabel .
-
-                                      ?procedure a crm:E29_Design_or_Procedure .
-                                      ?procedure crm:P1_is_identified_by ?procedureAppellation .
-                                      ?procedureAppellation a crm:E41_Appellation .
-                                      ?procedureAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
-                                      ?procedureAppellation crm:P190_has_symbolic_content \"Inline RDS search\" .
                                     } WHERE {
                                       BIND(STR($value) AS ?content)
                                       BIND(<[[> linkProperty]]> AS ?property)
@@ -233,13 +276,19 @@
                                       BIND(IF(BOUND(?identifier), IRI(CONCAT(STR(?link), \"/primary_appellation\")), ?noIdentifier) AS ?identifierAppellation)
                                       BIND(COALESCE(?identifier, $value) AS ?target)
                                       BIND(IF(?property = crm:P189_approximates, $value, ?noPlace) AS ?approximatedPlace)
+                                      [[!-- P130: the PC130 construct, as the record forms show it (thing/PC130_shows_features_of),
+                                            the node <link> with the record as domain and the entry as range; no direct triple --]]
+                                      BIND(IF(?property = crm:P130_shows_features_of, ?link, ?noFeaturesLink) AS ?featuresLink)
+                                      BIND(IF(?property = crm:P130_shows_features_of, ?noDirectLink, ?property) AS ?directProperty)
                                       FILTER NOT EXISTS { $subject ?property ?target }
+                                      [[!-- an entry already linked in another way would share the assignment below --]]
+                                      [[> notYetCoreferenced entry="$value" content="?content"]]
                                       BIND(IRI(CONCAT(STR(?link), \"/assignment\")) AS ?assignment)
                                       BIND(IRI(CONCAT(STR(?assignment), \"/primary_appellation\")) AS ?assignmentAppellation)
                                       BIND(IRI(CONCAT(STR(?assignment), \"/timespan\")) AS ?timespan)
                                       BIND(IRI(CONCAT(STR(?timespan), \"/primary_appellation\")) AS ?timespanAppellation)
+                                      [[!-- the procedure is defined in the resource_type vocabulary --]]
                                       BIND(<http://www.researchspace.org/resource/system/vocab/resource_type/inline_rds_search> AS ?procedure)
-                                      BIND(IRI(CONCAT(STR(?procedure), \"/primary_appellation\")) AS ?procedureAppellation)
                                       BIND(?__useruri__ AS ?user)
                                       BIND(NOW() AS ?now)
                                       BIND(STR(?now) AS ?timespanLabel)
@@ -286,22 +335,25 @@
                                       ?placeAppellation crm:P190_has_symbolic_content ?placeLabel .
                                     } WHERE {
                                       BIND(<[[> linkProperty]]> AS ?property)
-                                      FILTER(?property IN (crm:P189_approximates, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
+                                      FILTER(?property IN (crm:P189_approximates, crm:P130_shows_features_of, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
                                       [[!-- a place (crm:E53_Place) with a primary appellation, as the approximates_place KP
                                             lists places, or, for a SKOS match, a concept with only skos:prefLabel, like the terms
                                             of the system, in the scheme <http://www.researchspace.org/resource/reference_data> that marks
                                             the concepts this dialog added (removal deletes only those); a concept that already
                                             has a label keeps it --]]
-                                      BIND(IF(?property = crm:P189_approximates, crm:E53_Place, <http://www.w3.org/2004/02/skos/core#Concept>) AS ?placeClass)
+                                      [[!-- for P130 (the PC130 construct) a thing of the class of the record, with a primary
+                                            appellation, as the range of thing/PC130_shows_features_of lists things --]]
+                                      BIND(IF(?property = crm:P189_approximates, crm:E53_Place, IF(?property = crm:P130_shows_features_of, {{#if recordClass}}<{{recordClass}}>{{else}}crm:E70_Thing{{/if}}, <http://www.w3.org/2004/02/skos/core#Concept>)) AS ?placeClass)
                                       BIND(STRBEFORE(STR($value), \"|~|\") AS ?content)
                                       BIND(STRAFTER(STR($value), \"|~|\") AS ?name)
                                       FILTER(STRLEN(?content) > 0 && STRLEN(?name) > 0)
                                       BIND(IRI(?content) AS ?place)
+                                      [[> notYetCoreferenced entry="?place" content="?content" otherThanChosen=true]]
                                       [[!-- no EXISTS inside an expression: Blazegraph evaluates it before ?place is bound --]]
                                       OPTIONAL { ?place <http://www.w3.org/2004/02/skos/core#prefLabel> ?existingPrefLabel }
-                                      FILTER(?property = crm:P189_approximates || !BOUND(?existingPrefLabel))
-                                      BIND(IF(?property = crm:P189_approximates, IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/primary_appellation\")), ?noAppellation) AS ?placeAppellation)
-                                      BIND(IF(?property = crm:P189_approximates, ?noScheme, <http://www.researchspace.org/resource/reference_data>) AS ?referenceScheme)
+                                      FILTER(?property IN (crm:P189_approximates, crm:P130_shows_features_of) || !BOUND(?existingPrefLabel))
+                                      BIND(IF(?property IN (crm:P189_approximates, crm:P130_shows_features_of), IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/primary_appellation\")), ?noAppellation) AS ?placeAppellation)
+                                      BIND(IF(?property IN (crm:P189_approximates, crm:P130_shows_features_of), ?noScheme, <http://www.researchspace.org/resource/reference_data>) AS ?referenceScheme)
                                       FILTER NOT EXISTS {
                                         ?place crm:P1_is_identified_by ?existingAppellation .
                                         ?existingAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
@@ -323,7 +375,7 @@
                                         FILTER(STRSTARTS(?content, ?namespace))
                                       }
                                       BIND(IF(BOUND(?datasetName), CONCAT(?name, \" (\", ?datasetName, \")\"), ?name) AS ?placeLabel)
-                                      BIND(IF(?property = crm:P189_approximates, ?noPrefLabel, ?placeLabel) AS ?prefLabel)
+                                      BIND(IF(?property IN (crm:P189_approximates, crm:P130_shows_features_of), ?noPrefLabel, ?placeLabel) AS ?prefLabel)
                                     }",
                                   "deletePattern": "DELETE {
                                       ?place crm:P1_is_identified_by ?placeAppellation .
@@ -350,11 +402,12 @@
                                       ?descriptionAppellation crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
                                       ?descriptionAppellation crm:P190_has_symbolic_content ?text .
                                     } WHERE {
-                                      FILTER(<[[> linkProperty]]> IN (crm:P189_approximates, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
+                                      FILTER(<[[> linkProperty]]> IN (crm:P189_approximates, crm:P130_shows_features_of, <http://www.w3.org/2004/02/skos/core#exactMatch>, <http://www.w3.org/2004/02/skos/core#closeMatch>, <http://www.w3.org/2004/02/skos/core#broadMatch>, <http://www.w3.org/2004/02/skos/core#narrowMatch>, <http://www.w3.org/2004/02/skos/core#relatedMatch>))
                                       BIND(STRBEFORE(STR($value), \"|~|\") AS ?content)
                                       BIND(STRAFTER(STR($value), \"|~|\") AS ?text)
                                       FILTER(STRLEN(?content) > 0 && STRLEN(?text) > 0)
                                       BIND(IRI(?content) AS ?place)
+                                      [[> notYetCoreferenced entry="?place" content="?content" otherThanChosen=true]]
                                       BIND(IRI(CONCAT(\"http://www.researchspace.org/resource/reference_data/\", MD5(?content), \"/description\")) AS ?description)
                                       BIND(IRI(CONCAT(STR(?description), \"/primary_appellation\")) AS ?descriptionAppellation)
                                       FILTER NOT EXISTS {
@@ -426,15 +479,22 @@
                 </div>
               </semantic-form>
               [[!-- after saving: refresh the coreference states of the rows and group headers, and
-                    the form of the record on the page the dialog was opened from
-                    (rsp:SimpleCollectionBrowser, <record IRI>-record-form-refresh), in the background,
-                    then replace this panel with a message; the RDS result query is not re-run.
-                    The refresh proxy comes first, before the message unmounts both. --]]
+                    reload the form of the record on the page the dialog was opened from
+                    (rsp:SimpleCollectionBrowser, Form.Reload to <record IRI>-resource-form, ignored while
+                    that form has unsaved changes), then replace this panel with a message; the RDS
+                    result query is not re-run. The refresh proxies come first, before the message
+                    unmounts them. --]]
               <mp-event-proxy id='{{panelId}}-added-refresh-proxy'
                               on-event-source='{{panelId}}-form'
                               on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
                               proxy-event-type='Component.Refresh'
-                              proxy-targets='["{{viewId}}-coreference-status", "{{recordIri}}-record-form-refresh"]'
+                              proxy-targets='["{{viewId}}-coreference-status"]'
+              ></mp-event-proxy>
+              <mp-event-proxy id='{{panelId}}-added-reload-proxy'
+                              on-event-source='{{panelId}}-form'
+                              on-event-types='["Form.ResourceUpdated", "Form.ResourceCreated"]'
+                              proxy-event-type='Form.Reload'
+                              proxy-targets='["{{recordIri}}-resource-form"]'
               ></mp-event-proxy>
               <mp-event-proxy id='{{panelId}}-added-message-proxy'
                               on-event-source='{{panelId}}-form'
@@ -508,6 +568,12 @@
                                         ?s ?p <{{link}}/assignment> .
                                         BIND(<{{link}}/assignment> AS ?o)
                                       } UNION {
+                                        [[!-- P130: the links of the record and of the entry to the PC130 node <link>
+                                              (its own triples are removed with the nodes of the link above) --]]
+                                        VALUES (?s ?p) { (<{{../recordIri}}> crm:P01i_is_domain_of) (<{{entry}}> crm:P02i_is_range_of) }
+                                        ?s ?p <{{link}}> .
+                                        BIND(<{{link}}> AS ?o)
+                                      } UNION {
                                         [[!-- identifiers holding the entry IRI, also those entered by hand (other IRIs):
                                               the link from the record, the identifier and its primary appellation --]]
                                         <{{../recordIri}}> crm:P1_is_identified_by ?o .
@@ -538,9 +604,22 @@
                                         <{{entry}}> crm:P1_is_identified_by <{{placeBase}}/primary_appellation> .
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
-                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
                                         }
                                         VALUES (?s ?p ?o) { (<{{entry}}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> crm:E53_Place) }
+                                      } UNION {
+                                        [[!-- the reference thing a P130 link (PC130 node) added, likewise: the class of the record --]]
+                                        <{{../recordIri}}> crm:P01i_is_domain_of <{{link}}> .
+                                        <{{link}}> crm:P02_has_range <{{entry}}> .
+                                        <{{entry}}> crm:P1_is_identified_by <{{placeBase}}/primary_appellation> .
+                                        FILTER NOT EXISTS {
+                                          ?referrer ?referringProperty <{{entry}}> .
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                        }
+                                        <{{../recordIri}}> a ?o .
+                                        <{{entry}}> a ?o .
+                                        BIND(<{{entry}}> AS ?s)
+                                        BIND(<http://www.w3.org/1999/02/22-rdf-syntax-ns#type> AS ?p)
                                       } UNION {
                                         [[!-- the reference concept a SKOS match added (in the reference_data scheme), once nothing
                                               else refers to it: its class, its skos:prefLabel and the scheme --]]
@@ -549,7 +628,7 @@
                                         <{{entry}}> <http://www.w3.org/2004/02/skos/core#inScheme> <http://www.researchspace.org/resource/reference_data> .
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
-                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
                                         }
                                         VALUES ?p { <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://www.w3.org/2004/02/skos/core#inScheme> }
                                         <{{entry}}> ?p ?o .
@@ -558,11 +637,16 @@
                                         BIND(<{{entry}}> AS ?s)
                                       } UNION {
                                         [[!-- ...and its appellation and description, ours, with the links to them --]]
-                                        VALUES ?addedBy { crm:P189_approximates <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
-                                        <{{../recordIri}}> ?addedBy <{{entry}}> .
+                                        {
+                                          VALUES ?addedBy { crm:P189_approximates <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
+                                          <{{../recordIri}}> ?addedBy <{{entry}}> .
+                                        } UNION {
+                                          <{{../recordIri}}> crm:P01i_is_domain_of <{{link}}> .
+                                          <{{link}}> crm:P02_has_range <{{entry}}> .
+                                        }
                                         FILTER NOT EXISTS {
                                           ?referrer ?referringProperty <{{entry}}> .
-                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
+                                          FILTER(?referrer NOT IN (<{{../recordIri}}>, <{{link}}>, <{{link}}/assignment>, <{{placeBase}}/primary_appellation>))
                                         }
                                         {
                                           VALUES ?s { <{{placeBase}}/primary_appellation> <{{placeBase}}/description> <{{placeBase}}/description/primary_appellation> }
@@ -605,15 +689,22 @@
                 </div>
               </semantic-form>
               [[!-- after saving: refresh the coreference states of the rows and group headers, and
-                    the form of the record on the page the dialog was opened from
-                    (rsp:SimpleCollectionBrowser, <record IRI>-record-form-refresh), in the background,
-                    then replace this panel with a message; the RDS result query is not re-run.
-                    The refresh proxy comes first, before the message unmounts both. --]]
+                    reload the form of the record on the page the dialog was opened from
+                    (rsp:SimpleCollectionBrowser, Form.Reload to <record IRI>-resource-form, ignored while
+                    that form has unsaved changes), then replace this panel with a message; the RDS
+                    result query is not re-run. The refresh proxies come first, before the message
+                    unmounts them. --]]
               <mp-event-proxy id='{{panelId}}-removed-refresh-proxy'
                               on-event-source='{{panelId}}-remove-form'
                               on-event-types='["Form.ResourceRemoved"]'
                               proxy-event-type='Component.Refresh'
-                              proxy-targets='["{{viewId}}-coreference-status", "{{recordIri}}-record-form-refresh"]'
+                              proxy-targets='["{{viewId}}-coreference-status"]'
+              ></mp-event-proxy>
+              <mp-event-proxy id='{{panelId}}-removed-reload-proxy'
+                              on-event-source='{{panelId}}-remove-form'
+                              on-event-types='["Form.ResourceRemoved"]'
+                              proxy-event-type='Form.Reload'
+                              proxy-targets='["{{recordIri}}-resource-form"]'
               ></mp-event-proxy>
               <mp-event-proxy id='{{panelId}}-removed-message-proxy'
                               on-event-source='{{panelId}}-remove-form'
@@ -634,6 +725,7 @@
                 <div class="success-documentation-section-title">Coreference added</div>
                 <div class="success-documentation-section-content">
                   {{#if matchProperty}}The concept is now linked to the reference entry as its {{matchLabel}} (skos:{{matchName}}).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P189_approximates")}}The place now approximates the reference entry (crm:P189_approximates).{{else}}{{#if (eq linkProperty "http://www.cidoc-crm.org/cidoc-crm/P130_shows_features_of")}}The record now shows features of the reference entry (crm:P130_shows_features_of).{{else}}It is listed under “Other identifier” in the record's form, which has been refreshed.{{/if}}{{/if}}{{/if}}
+                  <div class="rds-panel-note">If the record form has unsaved changes, save it to see the change there.</div>
                 </div>
               </div>
               <mp-event-trigger id='{{panelId}}-added-dismiss-trigger' type='Component.TemplateUpdate' data='{}' targets='["{{panelId}}"]'>
@@ -653,6 +745,7 @@
                 <div class="success-documentation-section-title">Coreference removed</div>
                 <div class="success-documentation-section-content">
                   The link and the record of its assignment have been deleted.
+                  <div class="rds-panel-note">If the record form has unsaved changes, save it to see the change there.</div>
                 </div>
               </div>
               <mp-event-trigger id='{{panelId}}-removed-dismiss-trigger' type='Component.TemplateUpdate' data='{}' targets='["{{panelId}}"]'>
@@ -802,7 +895,7 @@
                     [[!-- one group (one row of the paginated results table); the row's variables are
                           merged over the dialog's, so viewId, recordIri etc. resolve directly --]]
                     <template id='group'>
-                      {{#bind viewId=viewId recordIri=recordIri recordLabel=recordLabel scheme=scheme linkProperty=linkProperty groupIndex=__semanticTableIndex.value
+                      {{#bind viewId=viewId recordIri=recordIri recordLabel=recordLabel scheme=scheme linkProperty=linkProperty recordClass=recordClass groupIndex=__semanticTableIndex.value
                               entryCount=entries.value groupMembers=(sort (split members.value "|#|"))}}
                         <div class="rds-group {{#if (eq groupMatch.value 'true')}}rds-group--match{{else}}rds-group--candidate{{/if}}">
 
@@ -828,6 +921,9 @@
                                                                } UNION {
                                                                  VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                                                  <{{recordIri}}> ?linkProperty ?linked .
+                                                               } UNION {
+                                                                 [[!-- P130 as the PC130 construct --]]
+                                                                 <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?linked .
                                                                }
                                                              }
                                                            }
@@ -840,6 +936,9 @@
                                                            } UNION {
                                                              VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                                              <{{recordIri}}> ?linkProperty ?entry .
+                                                           } UNION {
+                                                             [[!-- P130 as the PC130 construct --]]
+                                                             <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?entry .
                                                            }
                                                            BIND(IRI(CONCAT("{{recordIri}}", "/coreference/", MD5(STR(?entry)))) AS ?link)
                                                            BIND(IRI(CONCAT("http://www.researchspace.org/resource/reference_data/", MD5(STR(?entry)))) AS ?placeBase)
@@ -853,9 +952,9 @@
                                                           targets='["{{viewId}}-coreference-confirm-{{groupIndex}}"]'
                                                           data='{ "removals": [{{#each bindings}}{"link": "{{link.value}}", "entry": "{{entry.value}}", "placeBase": "{{placeBase.value}}"}{{#unless @last}}, {{/unless}}{{/each}}],
                                                                   "recordIri": "{{recordIri}}",
-                                                                  {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                  {{#if recordLabel}}"recordLabel": {{stringify recordLabel}},{{/if}}
                                                                   {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                                  {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                  {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}{{#if recordClass}}"recordClass": "{{recordClass}}",{{/if}}
                                                                   "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}",
                                                                   "viewId": "{{viewId}}"
                                                                 }'>
@@ -874,9 +973,9 @@
                                                       targets='["{{viewId}}-coreference-confirm-{{groupIndex}}"]'
                                                       data='{ "references": [{{#each groupMembers}}{{#bind member=(split this "|~|")}}{"iri": "{{member.[1]}}", "name": {{stringify member.[5]}}, "description": {{stringify member.[6]}} }{{/bind}}{{#unless @last}}, {{/unless}}{{/each}}],
                                                               "recordIri": "{{recordIri}}",
-                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                              {{#if recordLabel}}"recordLabel": {{stringify recordLabel}},{{/if}}
                                                               {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}{{#if recordClass}}"recordClass": "{{recordClass}}",{{/if}}
                                                               "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}",
                                                               "viewId": "{{viewId}}"
                                                             }'>
@@ -915,6 +1014,10 @@
                                                                VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                                                <{{recordIri}}> ?linkProperty ?target .
                                                                BIND(STR(?target) AS ?content)
+                                                             } UNION {
+                                                               [[!-- P130 as the PC130 construct --]]
+                                                               <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range ?target .
+                                                               BIND(STR(?target) AS ?content)
                                                              }
                                                            }'
                                                     template='{{> groupStatus}}'>
@@ -949,7 +1052,7 @@
                                 </div>
 
                                 {{#each groupMembers}}
-                                  {{#bind entry=(split this "|~|") viewId=../viewId recordIri=../recordIri recordLabel=../recordLabel scheme=../scheme linkProperty=../linkProperty
+                                  {{#bind entry=(split this "|~|") viewId=../viewId recordIri=../recordIri recordLabel=../recordLabel scheme=../scheme linkProperty=../linkProperty recordClass=../recordClass
                                           groupIndex=../groupIndex rowIndex=@index}}
                                     <div class="rds-group__row">
                                       <div class="rds-group__name">
@@ -988,6 +1091,10 @@
                                                                            VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                                                            <{{recordIri}}> ?linkProperty <{{entry.[1]}}> .
                                                                            BIND(<{{entry.[1]}}> AS ?existing)
+                                                                         } UNION {
+                                                                           [[!-- P130 as the PC130 construct --]]
+                                                                           <{{recordIri}}> crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range <{{entry.[1]}}> .
+                                                                           BIND(<{{entry.[1]}}> AS ?existing)
                                                                          }
                                                                        }
                                                                      } LIMIT 1'
@@ -1003,9 +1110,9 @@
                                                                       targets='["{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}"]'
                                                                       data='{ "removals": [{"link": "{{bindings.0.link.value}}", "entry": "{{bindings.0.entry.value}}", "placeBase": "{{bindings.0.placeBase.value}}"}],
                                                                               "recordIri": "{{recordIri}}",
-                                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                              {{#if recordLabel}}"recordLabel": {{stringify recordLabel}},{{/if}}
                                                                               {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}{{#if recordClass}}"recordClass": "{{recordClass}}",{{/if}}
                                                                               "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}",
                                                                               "viewId": "{{viewId}}"
                                                                             }'>
@@ -1020,9 +1127,9 @@
                                                                       targets='["{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}"]'
                                                                       data='{ "references": [{"iri": "{{bindings.0.entry.value}}", "name": {{stringify entry.[5]}}, "description": {{stringify entry.[6]}} }],
                                                                               "recordIri": "{{recordIri}}",
-                                                                              {{#if recordLabel}}"recordLabel": "{{recordLabel}}",{{/if}}
+                                                                              {{#if recordLabel}}"recordLabel": {{stringify recordLabel}},{{/if}}
                                                                               {{#if scheme}}"scheme": "{{scheme}}",{{/if}}
-                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}
+                                                                              {{#if linkProperty}}"linkProperty": "{{linkProperty}}",{{/if}}{{#if recordClass}}"recordClass": "{{recordClass}}",{{/if}}
                                                                               "panelId": "{{viewId}}-coreference-confirm-{{groupIndex}}-{{rowIndex}}",
                                                                               "viewId": "{{viewId}}"
                                                                             }'>
@@ -1042,6 +1149,9 @@
                                                                        } UNION {
                                                                          VALUES ?linkProperty { crm:P189_approximates crm:P130_shows_features_of <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/2004/02/skos/core#closeMatch> <http://www.w3.org/2004/02/skos/core#broadMatch> <http://www.w3.org/2004/02/skos/core#narrowMatch> <http://www.w3.org/2004/02/skos/core#relatedMatch> }
                                                                          ?otherRecord ?linkProperty <{{entry.[1]}}> .
+                                                                       } UNION {
+                                                                         [[!-- P130 as the PC130 construct --]]
+                                                                         ?otherRecord crm:P01i_is_domain_of ?featuresLink . ?featuresLink a crm:PC130_shows_features_of ; crm:P02_has_range <{{entry.[1]}}> .
                                                                        }
                                                                        FILTER(?otherRecord != <{{recordIri}}>)
                                                                        [[!-- only records that still exist: deleting a record through its form

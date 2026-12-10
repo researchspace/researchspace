@@ -290,15 +290,7 @@ export const DEFAULT_TOOLTIP_MARKUP = `<div>
     <div>
       {{> @marker style=category.markerStyle class=category.markerClass}}
       {{#if category.iri}}
-        {{#ifCond category.label "==" "Unknown"}}
-          <span>{{category.label}}</span>
-        {{else}}
-          <semantic-link iri="`+dashboard+`"
-                      urlqueryparam-view='resource-editor' 
-                      urlqueryparam-resource-iri='{{category.iri}}'
-                      style="text-decoration:underline;">{{category.label}}
-          </semantic-link>
-        {{/ifCond}}
+        {{> rsp:ChartTooltipEntity iri=category.iri label=category.label dashboard="`+dashboard+`"}}
       {{else}}
         {{category.label}}
       {{/if}}
@@ -310,10 +302,8 @@ export const DEFAULT_TOOLTIP_MARKUP = `<div>
         {{> @marker style=markerStyle class=markerClass}}
         {{#if iri}}
           <div style="display:flex;">
-            <semantic-link iri="`+dashboard+`"
-                          urlqueryparam-view='resource-editor' 
-                          urlqueryparam-resource-iri='{{iri}}'>{{label}}</semantic-link>: {{value}}
-            </div>
+            {{> rsp:ChartTooltipEntity iri=iri label=label dashboard="`+dashboard+`"}}: {{value}}
+          </div>
         {{else}}
           {{label}}: {{value}}
         {{/if}}

@@ -1,0 +1,11 @@
+[[!--
+  One entity (category or data set) in the tooltip of a semantic-chart (DEFAULT_TOOLTIP_MARKUP in
+  components/semantic/chart/ChartingCommons.ts), so that an app can override how chart entities link
+  without changing the charts themselves (saved charts keep no tooltip template).
+  Client-side context: iri (entity IRI), label, dashboard (the dashboard IRI).
+  Default: a link that opens the entity in the resource editor view of the dashboard.
+--]]
+{{#ifCond label "==" "Unknown"}}<span>{{label}}</span>{{else}}<semantic-link iri="{{dashboard}}"
+               urlqueryparam-view='resource-editor'
+               urlqueryparam-resource-iri='{{iri}}'
+               style="text-decoration:underline;">{{label}}</semantic-link>{{/ifCond}}

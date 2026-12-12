@@ -42,7 +42,8 @@ import {
   ImageRegionFields,
   ImageRegionRepresentsSamplingSite,
   ImageRegionRepresentsVisualItem,
-  ImageRegionRepresentsDigitalMeasurement
+  ImageRegionRepresentsDigitalMeasurement,
+  encodeAnnotationLabel,
 } from './ImageRegionSchema';
 
 const IIIF_PRESENTATION_CONTEXT = require('./ld-resources/iiif-context.json');
@@ -340,7 +341,7 @@ export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation
             //values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
             values = Immutable.List<Forms.FieldValue>(
             annotation.on.map((on) => {                
-              const value = Rdf.iri(on.full+"&annotationLabel="+URI.encode(textResource.chars)+semanticAnnotationModeEncoding+"&");
+              const value = Rdf.iri(on.full+"&annotationLabel="+encodeAnnotationLabel(textResource.chars)+semanticAnnotationModeEncoding+"&");
               return Forms.FieldValue.fromLabeled({ value:value});                           
             })         
           );
@@ -395,7 +396,7 @@ export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation
             //values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
             values = Immutable.List<Forms.FieldValue>(
             annotation.on.map((on) => {                
-              const value = Rdf.iri(on.full+"&annotationLabel="+URI.encode(textResource.chars)+semanticAnnotationModeEncoding+"&");
+              const value = Rdf.iri(on.full+"&annotationLabel="+encodeAnnotationLabel(textResource.chars)+semanticAnnotationModeEncoding+"&");
               return Forms.FieldValue.fromLabeled({ value:value});                           
             })         
           );
@@ -434,7 +435,7 @@ export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation
             annotation.on.map((on) => {
               if (activityIri) {
                 /* this is a hack, but this way we are passing on the examination information to the KP */
-                const value = Rdf.iri(on.full+"/annotation_label/"+URI.encode(textResource.chars)+"/activity_iri/"+activityIri); 
+                const value = Rdf.iri(on.full+"/annotation_label/"+encodeAnnotationLabel(textResource.chars)+"/activity_iri/"+activityIri); 
                 return Forms.FieldValue.fromLabeled({ value:value});
               }             
             })

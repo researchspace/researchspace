@@ -24,6 +24,36 @@ import * as Forms from 'platform/components/forms';
 
 export const SubjectTemplate = `${rso.ImageRegion.value}/{{UUID}}`;
 
+/**
+ * The annotation label reaches the patterns below inside an IRI (see LDPImageRegionService), and
+ * SPARQL has no URL-decoding function. So only the characters an IRI cannot hold are percent-encoded,
+ * plus '&' (the parameter separator) and '%' itself; everything else, including '/' and accented
+ * letters, is passed as it is. decodeAnnotationLabel() undoes exactly these, '%25' last.
+ */
+const ANNOTATION_LABEL_ESCAPES: ReadonlyArray<[string, string]> = [
+  [' ', '%20'], ['&', '%26'], ['#', '%23'], ['<', '%3C'], ['>', '%3E'], ['"', '%22'],
+  ['{', '%7B'], ['}', '%7D'], ['|', '%7C'], ['\\', '%5C'], ['^', '%5E'], ['`', '%60'],
+  ['%', '%25'],
+];
+
+export function encodeAnnotationLabel(label: string): string {
+  return label.replace(/\s+/g, ' ').replace(/[ &#<>"{}|\\^`%]/g, (c) => {
+    const escape = ANNOTATION_LABEL_ESCAPES.find(([char]) => char === c);
+    return escape ? escape[1] : c;
+  });
+}
+
+/** SPARQL expression that decodes an encodeAnnotationLabel() string held in `expression`. */
+function decodeAnnotationLabel(expression: string): string {
+  // REPLACE's replacement is a SPARQL string literal and then an XPath replacement string:
+  // a backslash is written \\\\ and a double quote \".
+  const replacement = (c: string) => (c === '\\' ? '\\\\\\\\' : c === '"' ? '\\"' : c);
+  return ANNOTATION_LABEL_ESCAPES.reduce(
+    (acc, [c, code]) => `REPLACE(${acc}, "${code}", "${replacement(c)}")`,
+    expression
+  );
+}
+
 export const ImageRegionType = Forms.normalizeFieldDefinition({
   id: 'type',
   xsdDatatype: vocabularies.xsd._string,
@@ -155,7 +185,7 @@ export const ImageRegionRepresentsVisualItem = Forms.normalizeFieldDefinition({
       FILTER(CONTAINS(?encoded, "&annotationLabel="))
       BIND(REPLACE(?encoded, "^.*&annotationLabel=([^&]*)&.*$", "$1") AS ?encodedAnnotationLabel)
   
-      BIND(REPLACE(STR(?encodedAnnotationLabel), "%20", " ") AS ?annotationLabel)
+      BIND(${decodeAnnotationLabel('STR(?encodedAnnotationLabel)')} AS ?annotationLabel)
       BIND(CONCAT("Physical Feature: ",?annotationLabel) as ?physicalFeatureLabel)
      
       OPTIONAL {
@@ -247,7 +277,7 @@ export const ImageRegionRepresentsSamplingSite = Forms.normalizeFieldDefinition(
 
       FILTER(CONTAINS(?iriStr, "/annotation_label/"))
       BIND(IRI(REPLACE(?iriStr, "^(.*)/annotation_label/.*$", "$1")) AS ?annotationIri)
-      BIND(REPLACE(?iriStr, "^.*/annotation_label/(.*)$", "$1") AS ?annotationLabel)
+      BIND(${decodeAnnotationLabel('REPLACE(?iriStr, "^.*/annotation_label/(.*)$", "$1")')} AS ?annotationLabel)
 
       ?activityIri crm:P16_used_specific_object|crmsci:O35_observed_entity ?objectSampled .
 
@@ -310,7 +340,7 @@ export const ImageRegionRepresentsXRFMeasurement = Forms.normalizeFieldDefinitio
 
       FILTER(CONTAINS(?iriStr, "/annotation_label/"))
       BIND(IRI(REPLACE(?iriStr, "^(.*)/annotation_label/.*$", "$1")) AS ?annotationIri)
-      BIND(REPLACE(?iriStr, "^.*/annotation_label/(.*)$", "$1") AS ?annotationLabel)
+      BIND(${decodeAnnotationLabel('REPLACE(?iriStr, "^.*/annotation_label/(.*)$", "$1")')} AS ?annotationLabel)
 
       BIND(IRI(CONCAT(STR(?examinationIri),"/measurement/",STRUUID())) as ?measurement)           
   	  BIND(URI(CONCAT(STR(?measurement), "/primary_appellation") ) as ?measurementAppellation)
@@ -412,7 +442,7 @@ export const ImageRegionRepresentsDigitalMeasurement = Forms.normalizeFieldDefin
       FILTER(CONTAINS(?encoded, "&annotationLabel="))
       BIND(REPLACE(?encoded, "^.*&annotationLabel=([^&]*)&.*$", "$1") AS ?encodedAnnotationLabel)
   
-      BIND(REPLACE(STR(?encodedAnnotationLabel), "%20", " ") AS ?annotationLabel)
+      BIND(${decodeAnnotationLabel('STR(?encodedAnnotationLabel)')} AS ?annotationLabel)
       BIND(CONCAT("Physical Feature: ",?annotationLabel) as ?physicalFeatureLabel)
       BIND(STRBEFORE(?encoded,"&annotationLabel=") as ?iriStr)
 

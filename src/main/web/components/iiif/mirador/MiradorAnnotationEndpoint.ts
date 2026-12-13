@@ -48,10 +48,13 @@ export class AdapterAnnotationEndpoint implements MiradorAnnotationEndpoint {
   annotationsList: OARegionAnnotation[];
 
   readonly endpoint: AnnotationEndpoint;
+  /** the Mirador window of this endpoint (one per window) */
+  readonly windowID?: string;
 
-  constructor(options: { dfd: JQueryDeferred<any>; endpoint: AnnotationEndpoint }) {
+  constructor(options: { dfd: JQueryDeferred<any>; endpoint: AnnotationEndpoint; windowID?: string }) {
     this.dfd = options.dfd;
     this.endpoint = options.endpoint;
+    this.windowID = options.windowID;
   }
 
   init() {
@@ -100,6 +103,8 @@ export class AdapterAnnotationEndpoint implements MiradorAnnotationEndpoint {
     oaAnnotation['http://www.w3.org/2000/01/rdf-schema#label'] = textResource.chars.replace(/<(?:.|\n)*?>/gm, '');
     oaAnnotation['endpoint'] = this;
     const clone = cloneAnnotation(oaAnnotation);
+    // the window the annotation was drawn in, whose annotation tools chose its semantic mode
+    clone.miradorWindowId = this.windowID;
 
     const task = this.endpoint.create
       ? this.endpoint.create(clone)

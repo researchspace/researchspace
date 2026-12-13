@@ -28,6 +28,7 @@ import { SparqlClient, SparqlUtil } from 'platform/api/sparql';
 import { LdpService } from 'platform/api/services/ldp';
 
 import * as Forms from 'platform/components/forms';
+import { SparqlPersistence } from 'platform/components/forms/persistence/SparqlPersistence';
 
 import { rso, crmdig } from '../vocabularies/vocabularies';
 
@@ -40,10 +41,15 @@ import {
   ImageRegionViewport,
   ImageRegionIsPrimaryAreaOf,
   ImageRegionFields,
-  ImageRegionRepresentsSamplingSite,
-  ImageRegionRepresentsVisualItem,
-  ImageRegionRepresentsDigitalMeasurement,
-  encodeAnnotationLabel,
+  ImageRegionSemanticContext,
+  ImageRegionPreservedEntities,
+  ImageRegionRepresents,
+  ImageRegionEntityFields,
+  ImageRegionCreatePhysicalFeature,
+  ImageRegionCreateSamplingSite,
+  ImageRegionCreateVisualItem,
+  ImageRegionCreateDigitalMeasurement,
+  encodeSemanticParameter,
 } from './ImageRegionSchema';
 
 const IIIF_PRESENTATION_CONTEXT = require('./ld-resources/iiif-context.json');
@@ -64,9 +70,432 @@ export interface OARegionAnnotation {
     };
   }>;
   'http://www.researchspace.org/ontology/viewport': string;
-  representsResourcesOfType?: Rdf.Iri;
-  representsResourcesOfP2Type?: Rdf.Iri;
-  annotationDataContext?: any;
+  /**
+   * What the region represents, set when it is created; recorded with the region
+   * (ImageRegionSemanticContext) and read back when it is updated.
+   */
+  semanticAnnotation?: SemanticAnnotation;
+  /** the Mirador window the annotation was created in (not saved) */
+  miradorWindowId?: string;
+}
+
+/** A semantic annotation mode of the viewer (semantic-annotation-mode of rs-iiif-mirador). */
+export interface SemanticAnnotationMode {
+  id: string;
+  label: string;
+  /** class of the entity the region represents */
+  iri: string;
+  /** crm:P2_has_type of that entity (for a measurement, its technique) */
+  p2TypeIri?: string;
+  /**
+   * For a measurement mode, what it measures; by default a mode whose id ends with "Full" measures the
+   * whole object, one ending with "Sample" a sample (sampleIri of the context), others a new feature
+   * of the object.
+   */
+  measures?: 'object' | 'feature' | 'sample';
+}
+
+/**
+ * The mode a region was created with and the context the page gave the viewer
+ * (annotation-data-context: objectIri, activityIri, examinationIri, sampleIri, ...).
+ */
+export interface SemanticAnnotation {
+  mode: SemanticAnnotationMode;
+  context: { [key: string]: string };
+  /** the resources created for the region, minted when it is created */
+  entities?: SemanticEntities;
+}
+
+/** The IRIs of the resources created for a region, by role. */
+export interface SemanticEntities {
+  feature?: string;
+  visualItem?: string;
+  samplingSite?: string;
+  sampleTaking?: string;
+  sample?: string;
+  samplingPlace?: string;
+  measurement?: string;
+}
+
+export type SemanticAnnotationKind = 'physicalFeature' | 'visualItem' | 'samplingSite' | 'digitalMeasurement';
+
+const CRM = 'http://www.cidoc-crm.org/cidoc-crm/';
+const SAMPLING_SITE = 'http://www.researchspace.org/resource/system/vocab/resource_type/sampling_site';
+const DIGITAL_MEASUREMENT = 'http://www.cidoc-crm.org/extensions/crmdig/D11_Digital_Measurement_Event';
+const VISUAL_ITEM_CLASSES = [`${CRM}E36_Visual_Item`, `${CRM}E37_Mark`, `${CRM}E34_Inscription`];
+
+/** Which entities a mode creates; undefined for a plain image region. */
+export function semanticAnnotationKind(mode: SemanticAnnotationMode | undefined): SemanticAnnotationKind | undefined {
+  if (!mode || !mode.iri) {
+    return undefined;
+  }
+  if (mode.iri === DIGITAL_MEASUREMENT) {
+    return 'digitalMeasurement';
+  }
+  if (mode.iri === `${CRM}E26_Physical_Feature`) {
+    return mode.p2TypeIri === SAMPLING_SITE ? 'samplingSite' : 'physicalFeature';
+  }
+  if (VISUAL_ITEM_CLASSES.indexOf(mode.iri) >= 0) {
+    return 'visualItem';
+  }
+  return undefined;
+}
+
+export function measuredByMode(mode: SemanticAnnotationMode): 'object' | 'feature' | 'sample' {
+  if (mode.measures) {
+    return mode.measures;
+  }
+  if (/Full$/.test(mode.id)) {
+    return 'object';
+  }
+  if (/Sample$/.test(mode.id)) {
+    return 'sample';
+  }
+  return 'feature';
+}
+
+/** The text of a Mirador annotation body (HTML), for labels. */
+export function annotationPlainText(html: string): string {
+  if (!html) {
+    return '';
+  }
+  // paragraphs and line breaks are separated by a space, not joined
+  const spaced = html.replace(/(<\/(?:p|div|li|h[1-6])>|<br\s*\/?>)/gi, '$1 ');
+  let text: string;
+  if (typeof DOMParser !== 'undefined') {
+    text = new DOMParser().parseFromString(spaced, 'text/html').body.textContent || '';
+  } else {
+    text = spaced.replace(/<(?:.|\n)*?>/gm, '');
+  }
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** The value of a semantic field: the image IRI followed by the parameters (see ImageRegionSchema). */
+export function semanticFieldValue(imageIri: string, parameters: { [name: string]: string | undefined }): Rdf.Iri {
+  // an empty value (e.g. an annotation without text) is passed too: the patterns read it as ""
+  const encoded = Object.keys(parameters)
+    .filter((name) => parameters[name] !== undefined && parameters[name] !== null)
+    .map((name) => `&${name}=${encodeSemanticParameter(parameters[name])}`)
+    .join('');
+  return Rdf.iri(`${imageIri}${encoded}&`);
+}
+
+// the subject templates of the forms of these resources (heritage-science, riches)
+const ENTITY_TEMPLATES: { [role in keyof SemanticEntities]: string } = {
+  feature: '/physical_feature/{{UUID}}',
+  visualItem: '/visual_item/{{UUID}}',
+  samplingSite: '/sampling_site/{{UUID}}',
+  sampleTaking: '/sample_taking/{{UUID}}',
+  sample: '/sample/{{UUID}}',
+  samplingPlace: '/place/{{UUID}}',
+  measurement: '/digital_measurement/{{UUID}}',
+};
+const MEASUREMENT_SITE_TEMPLATE = '/measurement_site/{{UUID}}';
+
+function mintIri(template: string): string {
+  return Forms.generateSubjectByTemplate(template, undefined, undefined).value;
+}
+
+/** The IRIs of the resources a new region of this mode and context creates. */
+export function mintSemanticEntities(semantic: SemanticAnnotation): SemanticEntities {
+  const { mode, context } = semantic;
+  switch (semanticAnnotationKind(mode)) {
+    case 'physicalFeature':
+      return { feature: mintIri(ENTITY_TEMPLATES.feature) };
+    case 'visualItem':
+      return context.objectIri
+        ? { visualItem: mintIri(ENTITY_TEMPLATES.visualItem), feature: mintIri(ENTITY_TEMPLATES.feature) }
+        : { visualItem: mintIri(ENTITY_TEMPLATES.visualItem) };
+    case 'samplingSite':
+      return {
+        samplingSite: mintIri(ENTITY_TEMPLATES.samplingSite),
+        sampleTaking: mintIri(ENTITY_TEMPLATES.sampleTaking),
+        sample: mintIri(ENTITY_TEMPLATES.sample),
+        samplingPlace: mintIri(ENTITY_TEMPLATES.samplingPlace),
+      };
+    case 'digitalMeasurement':
+      return measuredByMode(mode) === 'feature'
+        ? { measurement: mintIri(ENTITY_TEMPLATES.measurement), feature: mintIri(MEASUREMENT_SITE_TEMPLATE) }
+        : { measurement: mintIri(ENTITY_TEMPLATES.measurement) };
+    default:
+      return {};
+  }
+}
+
+/** The resources the region represents (its main representation of them). */
+export function representedEntities(semantic: SemanticAnnotation | undefined): string[] {
+  const entities = semantic && semantic.entities;
+  if (!entities) {
+    return [];
+  }
+  switch (semanticAnnotationKind(semantic.mode)) {
+    case 'physicalFeature':
+      return [entities.feature].filter(Boolean);
+    case 'visualItem':
+      return [entities.visualItem, entities.feature].filter(Boolean);
+    case 'samplingSite':
+      return [entities.samplingSite].filter(Boolean);
+    case 'digitalMeasurement':
+      return [entities.measurement, entities.feature].filter(Boolean);
+    default:
+      return [];
+  }
+}
+
+/** The label of each resource created for the region, from the region's label. */
+export function entityLabels(semantic: SemanticAnnotation, label: string): { [iri: string]: string } {
+  const entities = semantic.entities || {};
+  const labels: { [iri: string]: string } = {};
+  const set = (iri: string | undefined, text: string) => {
+    if (iri) {
+      labels[iri] = text;
+    }
+  };
+  switch (semanticAnnotationKind(semantic.mode)) {
+    case 'physicalFeature':
+      set(entities.feature, `Physical Feature: ${label}`);
+      break;
+    case 'visualItem': {
+      // "Visual Item", "Mark", "Inscription"
+      const typeName = semantic.mode.iri.replace(/^.*[\/#]E\d+_/, '').replace(/_/g, ' ');
+      set(entities.visualItem, `${typeName}: ${label}`);
+      set(entities.feature, `Physical Feature: ${label}`);
+      break;
+    }
+    case 'samplingSite':
+      set(entities.samplingSite, `${label} Sampling Site`);
+      set(entities.sampleTaking, `${label} Sample Taking`);
+      set(entities.sample, `${label} Sample`);
+      set(entities.samplingPlace, `${label} Sampling Place`);
+      break;
+    case 'digitalMeasurement': {
+      // XRF, RAMAN, ... from the technique type measurement_xrf, measurement_raman, ...
+      const technique = /measurement_([^/#]+)$/.exec(semantic.mode.p2TypeIri || '');
+      set(entities.measurement, technique ? `${technique[1].toUpperCase()} Measurement: ${label}` : `Digital Measurement: ${label}`);
+      set(entities.feature, `Physical Feature: ${label}`);
+      break;
+    }
+  }
+  return labels;
+}
+
+/** The creation field of the annotation's mode and its value (see ImageRegionSchema). */
+export function entityCreationField(
+  annotation: OARegionAnnotation,
+  label: string
+): { field: Forms.FieldDefinition; value: Rdf.Iri } | undefined {
+  const semantic = annotation.semanticAnnotation;
+  const kind = semanticAnnotationKind(semantic && semantic.mode);
+  if (!kind || !semantic.entities || !annotation.on || annotation.on.length === 0) {
+    return undefined;
+  }
+  const { mode, context, entities } = semantic;
+  const labels = entityLabels(semantic, label);
+  const image = annotation.on[0].full;
+  const labelOf = (iri?: string) => (iri ? labels[iri] : undefined);
+  switch (kind) {
+    case 'physicalFeature':
+      return {
+        field: ImageRegionCreatePhysicalFeature,
+        value: semanticFieldValue(image, {
+          feature: entities.feature, featureLabel: labelOf(entities.feature),
+          p2Type: mode.p2TypeIri, objectIri: context.objectIri,
+        }),
+      };
+    case 'visualItem':
+      return {
+        field: ImageRegionCreateVisualItem,
+        value: semanticFieldValue(image, {
+          visualItem: entities.visualItem, visualItemLabel: labelOf(entities.visualItem),
+          type: mode.iri, p2Type: mode.p2TypeIri, objectIri: context.objectIri,
+          feature: entities.feature, featureLabel: labelOf(entities.feature),
+        }),
+      };
+    case 'samplingSite':
+      return {
+        field: ImageRegionCreateSamplingSite,
+        value: semanticFieldValue(image, {
+          activityIri: context.activityIri, objectIri: context.objectIri,
+          samplingSite: entities.samplingSite, samplingSiteLabel: labelOf(entities.samplingSite),
+          sampleTaking: entities.sampleTaking, sampleTakingLabel: labelOf(entities.sampleTaking),
+          sample: entities.sample, sampleLabel: labelOf(entities.sample),
+          samplingPlace: entities.samplingPlace, samplingPlaceLabel: labelOf(entities.samplingPlace),
+        }),
+      };
+    case 'digitalMeasurement': {
+      const measures = measuredByMode(mode);
+      const measured = measures === 'object' ? context.objectIri : measures === 'sample' ? context.sampleIri : entities.feature;
+      return {
+        field: ImageRegionCreateDigitalMeasurement,
+        value: semanticFieldValue(image, {
+          measurement: entities.measurement, measurementLabel: labelOf(entities.measurement),
+          type: mode.iri, p2Type: mode.p2TypeIri, examinationIri: context.examinationIri,
+          objectIri: context.objectIri, measured,
+          feature: entities.feature, featureLabel: labelOf(entities.feature),
+        }),
+      };
+    }
+  }
+}
+
+/**
+ * A new region of a semantic mode, with the IRIs of the resources it creates; none for a sampling site
+ * with neither the activity nor the object (it is saved as a plain region).
+ */
+export function withSemanticEntities(annotation: OARegionAnnotation): OARegionAnnotation {
+  const semantic = annotation.semanticAnnotation;
+  const kind = semanticAnnotationKind(semantic && semantic.mode);
+  if (!kind || semantic.entities) {
+    return annotation;
+  }
+  if (kind === 'samplingSite' && !semantic.context.activityIri && !semantic.context.objectIri) {
+    return annotation;
+  }
+  return { ...annotation, semanticAnnotation: { ...semantic, entities: mintSemanticEntities(semantic) } };
+}
+
+/** The model that creates the resources of a new region (SPARQL persistence into the data graph). */
+export function entityCreationModel(annotation: OARegionAnnotation): Forms.CompositeValue | undefined {
+  const textResource = getAnnotationTextResource(annotation);
+  const creation = entityCreationField(annotation, annotationPlainText(textResource ? textResource.chars : ''));
+  if (!creation) {
+    return undefined;
+  }
+  return {
+    type: Forms.CompositeValue.type,
+    subject: Rdf.iri(annotation['@id'] || 'urn:researchspace:new-image-region'),
+    definitions: Immutable.Map<string, Forms.FieldDefinition>(ImageRegionEntityFields.map((field) => [field.id, field])),
+    fields: Immutable.Map<string, Forms.FieldState>([
+      [creation.field.id, Forms.FieldState.set(Forms.FieldState.empty, {
+        values: Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value: creation.value })]),
+      })],
+    ]),
+    errors: Forms.FieldError.noErrors,
+  };
+}
+
+const PRIMARY_APPELLATION_TYPE = 'http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation';
+
+/**
+ * Renames the resources created for a region, after its label changed: the primary appellation of
+ * each one that still exists, in whichever graph it is. Gives the new labels of those renamed.
+ */
+export function renameSemanticEntities(semantic: SemanticAnnotation | undefined, label: string): Kefir.Property<string[]> {
+  if (!semantic || !semantic.entities) {
+    return Kefir.constant([]);
+  }
+  const labels = entityLabels(semantic, label);
+  const iris = Object.keys(labels);
+  if (iris.length === 0) {
+    return Kefir.constant([]);
+  }
+  const values = iris.map((iri) => `(<${iri}> ${JSON.stringify(labels[iri])})`).join(' ');
+  const where = `
+    VALUES (?entity ?newLabel) { ${values} }
+    ?entity <http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by> ?appellation .
+    ?appellation <http://www.cidoc-crm.org/cidoc-crm/P2_has_type> <${PRIMARY_APPELLATION_TYPE}> .
+    GRAPH ?graph { ?appellation <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> ?oldLabel . }
+    FILTER(STR(?oldLabel) != ?newLabel)`;
+  const context = { context: { repository: 'default' } };
+  return SparqlClient.select(`SELECT DISTINCT ?entity ?newLabel WHERE { ${where} }`, context)
+    .flatMap((result) => {
+      const renamed = result.results.bindings.map((b) => b['newLabel'].value);
+      if (renamed.length === 0) {
+        return Kefir.constant(renamed);
+      }
+      const update = `DELETE { GRAPH ?graph { ?appellation <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> ?oldLabel . } }
+        INSERT { GRAPH ?graph { ?appellation <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> ?newLabel . } }
+        WHERE { ${where} }`;
+      return SparqlClient.executeSparqlUpdate(update, context).map(() => renamed);
+    })
+    .toProperty();
+}
+
+const SAMPLED_OBJECT_OF_ACTIVITY = `
+  <http://www.cidoc-crm.org/cidoc-crm/P16_used_specific_object>|<http://www.cidoc-crm.org/extensions/crmsci/O35_observed_entity>`;
+
+/**
+ * For a new sampling site whose context names the activity but not the object: the object it is
+ * found on, recorded in the context (so that later edits keep it). That is the object of the activity
+ * shown by the annotated image (or by a region of it) — the instruments an activity used are not —
+ * or else the activity's only object. Otherwise the site is saved found on no object.
+ */
+export function withSampledObject(annotation: OARegionAnnotation): Kefir.Property<OARegionAnnotation> {
+  const semantic = annotation.semanticAnnotation;
+  const context = semantic && semantic.context;
+  const image = annotation.on && annotation.on[0] && annotation.on[0].full;
+  if (semanticAnnotationKind(semantic && semantic.mode) !== 'samplingSite' || !context || context.objectIri
+      || !context.activityIri || !image) {
+    return Kefir.constant(annotation);
+  }
+  const activity = `<${context.activityIri}>`;
+  const shownByImage = `SELECT ?object WHERE {
+    <${image}> ^<http://www.cidoc-crm.org/extensions/crmdig/L49_is_primary_area_of>?/(^<http://www.cidoc-crm.org/cidoc-crm/P138i_has_representation>|^<http://www.researchspace.org/ontology/PX_has_main_representation>|<http://www.cidoc-crm.org/cidoc-crm/P138_represents>|<http://www.researchspace.org/ontology/PX_main_represents>) ?object .
+    ${activity} ${SAMPLED_OBJECT_OF_ACTIVITY} ?object .
+  } LIMIT 1`;
+  // two at most: enough to know whether there is only one
+  const objectsOfActivity = `SELECT ?object WHERE { ${activity} ${SAMPLED_OBJECT_OF_ACTIVITY} ?object . } LIMIT 2`;
+  const objects = (query: string) =>
+    SparqlClient.select(query, { context: { repository: 'default' } })
+      .map((result) => result.results.bindings.map((b) => b['object'] && b['object'].value).filter(Boolean));
+
+  return objects(shownByImage)
+    .flatMap((shown) => (shown.length > 0 ? Kefir.constant(shown) : objects(objectsOfActivity)))
+    .map((found) => {
+      // the object shown (one at most), or the activity's only one: not one of several
+      const objectIri = found.length === 1 ? found[0] : undefined;
+      return objectIri
+        ? { ...annotation, semanticAnnotation: { ...semantic, context: { ...context, objectIri } } }
+        : annotation;
+    })
+    // without the lookup the site is still saved, found on no object
+    .flatMapErrors(() => Kefir.constant(annotation))
+    .toProperty();
+}
+
+/** The label of a region in a model, as plain text. */
+function regionLabel(model: Forms.CompositeValue): string | undefined {
+  const state = model.fields.get(ImageRegionLabel.id);
+  const value = state && state.values.first();
+  const node = value && Forms.FieldValue.asRdfNode(value);
+  return node ? annotationPlainText(node.value) : undefined;
+}
+
+/** The semantic annotation recorded with a region (ImageRegionSemanticContext), if any. */
+export function storedSemanticAnnotation(model: Forms.CompositeValue): SemanticAnnotation | undefined {
+  const state = model.fields.get(ImageRegionSemanticContext.id);
+  const value = state && state.values.first();
+  const node = value && Forms.FieldValue.asRdfNode(value);
+  if (!node || !node.isLiteral()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(node.value);
+    if (!parsed || typeof parsed.mode !== 'object' || !parsed.mode || typeof parsed.mode.iri !== 'string') {
+      return undefined;
+    }
+    const context = parsed.context && typeof parsed.context === 'object' ? parsed.context : {};
+    const entities = parsed.entities && typeof parsed.entities === 'object' ? parsed.entities : undefined;
+    return entities ? { mode: parsed.mode, context, entities } : { mode: parsed.mode, context };
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/**
+ * The model that replaces a region's container on update. Mirador's annotation has no semantic
+ * mode, so the one recorded with the region is used. A region without one (saved before it was
+ * recorded) keeps the entities its container holds (ImageRegionPreservedEntities).
+ */
+export function modelForUpdate(annotation: OARegionAnnotation, initialModel: Forms.CompositeValue): Forms.CompositeValue {
+  if (annotation.semanticAnnotation) {
+    return convertAnnotationToCompositeValue(annotation);
+  }
+  const semanticAnnotation = storedSemanticAnnotation(initialModel);
+  if (semanticAnnotation) {
+    return convertAnnotationToCompositeValue({ ...annotation, semanticAnnotation });
+  }
+  return convertAnnotationToCompositeValue(annotation, { preserveExistingEntities: true });
 }
 
 /**
@@ -74,6 +503,12 @@ export interface OARegionAnnotation {
  */
 export class LdpRegionServiceClass extends LdpService {
   private readonly persistence = new Forms.LdpPersistence({ type: 'ldp', repository: 'default' });
+  // the resources a region represents are saved as their forms save them
+  private readonly entityPersistence = new SparqlPersistence({
+    type: 'sparql',
+    repository: 'default',
+    targetInsertGraphIri: 'http://www.researchspace.org/resource/g/data',
+  });
 
   constructor(container: string) {
     super(container);
@@ -83,26 +518,67 @@ export class LdpRegionServiceClass extends LdpService {
    * Add new annotation
    */
   public addRegion(region: Region): Kefir.Property<Rdf.Iri> {
-    const currentModel = convertAnnotationToCompositeValue(region.annotation);
-    return this.persistence.persist(Forms.FieldValue.empty, currentModel).map(() => {
-      return currentModel.subject;
-    });
+    return withSampledObject(region.annotation)
+      .map(withSemanticEntities)
+      .flatMap<Rdf.Iri>((annotation) => {
+        let currentModel: Forms.CompositeValue;
+        let entitiesModel: Forms.CompositeValue | undefined;
+        try {
+          currentModel = convertAnnotationToCompositeValue(annotation);
+          entitiesModel = entityCreationModel(annotation);
+        } catch (error) {
+          // reported to Mirador's onError, instead of a region shown but never saved
+          return Kefir.constantError<any>(error);
+        }
+        // the resources the region represents first, as their forms create them; then the region
+        const creatingEntities = entitiesModel
+          ? this.entityPersistence.persist(Forms.FieldValue.empty, entitiesModel)
+          : Kefir.constant<void>(undefined);
+        return creatingEntities
+          .flatMap(() => this.persistence.persist(Forms.FieldValue.empty, currentModel))
+          .map(() => currentModel.subject);
+      })
+      .toProperty();
   }
 
-  /*
-   * Update annotation
+  /**
+   * Saves an edited region: only the region and its links (the resources it represents are edited in
+   * their forms). When its label changed, renames those resources too; onRenamed gets their new labels.
    */
-  public updateRegion(annotationIri: Rdf.Iri, region: Region): Kefir.Property<Rdf.Iri> {
+  public updateRegion(
+    annotationIri: Rdf.Iri,
+    region: Region,
+    onRenamed?: (labels: string[]) => void
+  ): Kefir.Property<Rdf.Iri> {
     return this.isOldRegion(annotationIri)
       .flatMap((isOldRegion) => {
-        const currentModel = convertAnnotationToCompositeValue(region.annotation);
         if (isOldRegion) {
+          const currentModel = convertAnnotationToCompositeValue(region.annotation);
           return this.deleteResource(annotationIri).flatMap(() => {
             return this.persistence.persist(Forms.FieldValue.empty, currentModel);
           });
         }
         return fetchInitialAnnotationModel(annotationIri).flatMap((initialModel) => {
-          return this.persistence.persist(initialModel, currentModel);
+          let currentModel: Forms.CompositeValue;
+          try {
+            currentModel = modelForUpdate(region.annotation, initialModel);
+          } catch (error) {
+            // reported to Mirador's onError, instead of a save that never ends
+            return Kefir.constantError<any>(error);
+          }
+          const oldLabel = regionLabel(initialModel);
+          const textResource = getAnnotationTextResource(region.annotation);
+          const newLabel = annotationPlainText(textResource ? textResource.chars : '');
+          const renaming = oldLabel !== undefined && newLabel !== oldLabel
+            ? renameSemanticEntities(storedSemanticAnnotation(initialModel), newLabel)
+            : Kefir.constant<string[]>([]);
+          return this.persistence.persist(initialModel, currentModel)
+            .flatMap(() => renaming)
+            .map((renamed) => {
+              if (renamed.length > 0 && onRenamed) {
+                onRenamed(renamed);
+              }
+            });
         });
       })
       .map(() => {
@@ -184,8 +660,8 @@ CONSTRUCT {
 ?annotation a oa:Annotation ;
     oa:motivatedBy oa:commenting ;
     oa:hasTarget _:specificResource ;
-    oa:hasBody _:body.
-    _:body  a dcmit:Text;
+    oa:hasBody ?body.
+    ?body  a dcmit:Text;
             dc:format "text/html";
             cnt:chars ?label.
 
@@ -212,6 +688,9 @@ CONSTRUCT {
 
   OPTIONAL { ?annotation rs:viewport ?viewport }
   OPTIONAL { ?annotation rs:boundingBox ?boundingBox }
+  # one body for the region: a blank node would be a new body for each solution, i.e. one copy of the
+  # text per shape of a region with several shapes
+  BIND(IRI(CONCAT(STR(?annotation), "/body")) AS ?body)
 }`;
 
   private constructForRegion(regionIri: Rdf.Iri): SparqlJs.ConstructQuery {
@@ -252,13 +731,10 @@ export function getAnnotationTextResource(annotation: OARegionAnnotation): { cha
   }
 }
 
-export function getAnnotationRepresentsResourcesOfType(annotation: OARegionAnnotation): Rdf.Iri {
-  if (annotation) {
-    return annotation.representsResourcesOfType;
-  }
-}
-
-export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation): Forms.CompositeValue {
+export function convertAnnotationToCompositeValue(
+  annotation: OARegionAnnotation,
+  options: { preserveExistingEntities?: boolean } = {}
+): Forms.CompositeValue {
   const initial: Forms.CompositeValue = {
     type: Forms.CompositeValue.type,
     subject: Rdf.iri(annotation['@id']),
@@ -267,6 +743,9 @@ export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation
     errors: Forms.FieldError.noErrors,
   };
   const textResource = getAnnotationTextResource(annotation);
+  // the resources created for the region: the region records them, and links to those it represents
+  const semantic = annotation.semanticAnnotation;
+  const hasEntities = Boolean(semantic && semantic.entities && semanticAnnotationKind(semantic.mode));
   const fieldStates: Array<[string, Forms.FieldState]> = ImageRegionFields.map((field) => {
     let values: Immutable.List<Forms.FieldValue>;
     let fieldState = Forms.FieldState.empty;
@@ -303,146 +782,23 @@ export function convertAnnotationToCompositeValue(annotation: OARegionAnnotation
           return Forms.FieldValue.fromLabeled({ value });
         })
       );
-    } else if (field.id === ImageRegionRepresentsVisualItem.id){
-        const rdfResourceType = getAnnotationRepresentsResourcesOfType(annotation);// this depends on the semantic annotation mode of the viewer
-        const rdfResourceP2Type = annotation?.representsResourcesOfP2Type;
-        const objectIri = annotation?.annotationDataContext?.objectIri;
-     
-        const parts = [
-          rdfResourceType ? `rdfType=${rdfResourceType}` : undefined,
-          rdfResourceP2Type ? `p2Type=${rdfResourceP2Type}` : undefined,
-          objectIri ? `objectIri=${objectIri}` : undefined
-        ].filter((x): x is string => Boolean(x));
-
-        const semanticAnnotationModeEncoding = parts.length ? `&${parts.join("&")}` : ""; 
-
-        let isMatch = false; 
-        if (field.range) { 
-          try {
-            const rangeValue = (field.range as any).value || field.range;
-            const rangeStr = typeof rangeValue === 'string' ? rangeValue : String(rangeValue);
-            const parsedRange = JSON.parse(rangeStr); 
-            if (Array.isArray(parsedRange)) {
-              if (rdfResourceType && rdfResourceP2Type)
-                isMatch = parsedRange.includes(rdfResourceType) && parsedRange.includes(rdfResourceP2Type); 
-              else if (rdfResourceType && !rdfResourceP2Type)
-                isMatch = parsedRange.includes(rdfResourceType)
-              else  
-                isMatch = false;
-            } else {
-              isMatch = false;//parsedRange === rdfResourceType; 
-            }
-          } catch (e) {
-            console.error('Failed to parse field.range JSON string', e);
-            isMatch = false;
-          }
-        }
-        if (isMatch) {
-            //values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
-            values = Immutable.List<Forms.FieldValue>(
-            annotation.on.map((on) => {                
-              const value = Rdf.iri(on.full+"&annotationLabel="+encodeAnnotationLabel(textResource.chars)+semanticAnnotationModeEncoding+"&");
-              return Forms.FieldValue.fromLabeled({ value:value});                           
-            })         
-          );
-        }       
+    } else if (field.id === ImageRegionSemanticContext.id) {
+      if (hasEntities) {
+        const value = Rdf.literal(JSON.stringify(semantic));
+        values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
+      }
+    } else if (field.id === ImageRegionPreservedEntities.id) {
+      if (options.preserveExistingEntities) {
+        values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value: Rdf.literal('true') })]);
+      }
+    } else if (field.id === ImageRegionRepresents.id) {
+      const represented = representedEntities(semantic);
+      if (hasEntities && represented.length > 0) {
+        values = Immutable.List<Forms.FieldValue>(
+          represented.map((iri) => Forms.FieldValue.fromLabeled({ value: Rdf.iri(iri) }))
+        );
+      }
     }
-    else if (field.id === ImageRegionRepresentsDigitalMeasurement.id) { 
-        const rdfResourceType = getAnnotationRepresentsResourcesOfType(annotation);// this depends on the semantic annotation mode of the viewer
-        const rdfResourceP2Type = annotation?.representsResourcesOfP2Type;
-        const examinationIri = annotation?.annotationDataContext?.examinationIri; 
-        const objectIri = annotation?.annotationDataContext?.objectIri;
-
-        /* Get parameter that indicates if is a Measurement on a Sample, Full Object, or a Physical Feature of a particular object */
-        /* If on a physical feature or sample the assumption is that they don't already exist */
-        const measurementOnFullObject = annotation?.annotationDataContext?.semanticMode.includes("Full")?1:undefined; 
-        const measurementOnObjectPhysicalFeature = (!annotation?.annotationDataContext?.semanticMode.includes("Full") && !annotation?.annotationDataContext?.semanticMode.includes("Sample"))?1:undefined; 
-        const measurementOnObjectSample = annotation?.annotationDataContext?.semanticMode.includes("Sample")?1:undefined; 
-        
-        const parts = [
-          rdfResourceType ? `rdfType=${rdfResourceType}` : undefined,
-          rdfResourceP2Type ? `p2Type=${rdfResourceP2Type}` : undefined,
-          examinationIri ? `examinationIri=${examinationIri}` : undefined,
-          objectIri ? `objectIri=${objectIri}` : undefined,
-          measurementOnFullObject ? `measurementOnFullObject=${measurementOnFullObject}` : undefined,
-          measurementOnObjectPhysicalFeature ? `measurementOnObjectPhysicalFeature=${measurementOnObjectPhysicalFeature}` : undefined,
-          measurementOnObjectSample ? `measurementOnObjectSample=${measurementOnObjectSample}` : undefined
-        ].filter((x): x is string => Boolean(x));
-
-        const semanticAnnotationModeEncoding = parts.length ? `&${parts.join("&")}` : "";
-
-        let isMatch = false; 
-        if (field.range) { 
-          try {
-            const rangeValue = (field.range as any).value || field.range;
-            const rangeStr = typeof rangeValue === 'string' ? rangeValue : String(rangeValue);
-            const parsedRange = JSON.parse(rangeStr); 
-            if (Array.isArray(parsedRange)) {
-              if (rdfResourceType && rdfResourceP2Type)
-                isMatch = parsedRange.includes(rdfResourceType) && parsedRange.includes(rdfResourceP2Type); 
-              else if (rdfResourceType && !rdfResourceP2Type)
-                isMatch = parsedRange.includes(rdfResourceType)
-              else  
-                isMatch = false;
-            } else {
-              isMatch = false;//parsedRange === rdfResourceType; 
-            }
-          } catch (e) {
-            console.error('Failed to parse field.range JSON string', e);
-            isMatch = false;
-          }
-        }
-        if (isMatch) {
-            //values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
-            values = Immutable.List<Forms.FieldValue>(
-            annotation.on.map((on) => {                
-              const value = Rdf.iri(on.full+"&annotationLabel="+encodeAnnotationLabel(textResource.chars)+semanticAnnotationModeEncoding+"&");
-              return Forms.FieldValue.fromLabeled({ value:value});                           
-            })         
-          );
-        }       
-    }
-    else if (field.id === ImageRegionRepresentsSamplingSite.id) {
-        const rdfResourceType = getAnnotationRepresentsResourcesOfType(annotation);// this depends on the semantic annotation mode of the viewer
-        const rdfResourceP2Type = annotation?.representsResourcesOfP2Type;
-        const activityIri = annotation?.annotationDataContext?.activityIri;
-        const activityType = annotation?.annotationDataContext?.activityType;
-
-        let isMatch = false; 
-        if (field.range && rdfResourceType && rdfResourceP2Type) { 
-          try {
-            const rangeValue = (field.range as any).value || field.range;
-            const rangeStr = typeof rangeValue === 'string' ? rangeValue : String(rangeValue);
-            const parsedRange = JSON.parse(rangeStr); 
-
-            const domainValue = (field.domain as any).value || field.domain;
-            const domainStr = typeof domainValue === 'string' ? domainValue : String(domainValue); //TBD
-            //const parsedDomain = JSON.parse(domainStr);
-
-            if (Array.isArray(parsedRange)) {
-              isMatch = parsedRange.includes(rdfResourceType) && parsedRange.includes(rdfResourceP2Type);// && parsedDomain.includes(activityType); 
-            } else {
-              isMatch = false;//parsedRange === rdfResourceType; 
-            }
-          } catch (e) {
-            console.error('Failed to parse field.range JSON string', e);
-            isMatch = false;
-          }
-        }
-        if (isMatch) {
-            //values = Immutable.List<Forms.FieldValue>([Forms.FieldValue.fromLabeled({ value })]);
-            values = Immutable.List<Forms.FieldValue>(
-            annotation.on.map((on) => {
-              if (activityIri) {
-                /* this is a hack, but this way we are passing on the examination information to the KP */
-                const value = Rdf.iri(on.full+"/annotation_label/"+encodeAnnotationLabel(textResource.chars)+"/activity_iri/"+activityIri); 
-                return Forms.FieldValue.fromLabeled({ value:value});
-              }             
-            })
-            
-          );
-        }
-    } 
     if (values) fieldState = Forms.FieldState.set(fieldState, { values });
     return [field.id, fieldState];
   });

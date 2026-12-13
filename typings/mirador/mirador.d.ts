@@ -96,6 +96,10 @@ declare global {
 
       availableAnnotationModes?: AnnotationSemanticMode[];
       annotationModeDebugShowIri?: boolean;
+      /** ResearchSpace: the semantic mode new windows start with (the first one by default) */
+      initialAnnotationModeId?: string;
+      /** ResearchSpace: true for the annotations the page hid; applied after every render */
+      isAnnotationHidden?: (annotationId: string) => boolean;
       availableAnnotationDrawingTools?: AnnotationDrawingTool[];
       availableAnnotationStylePickers?: AnnotationStylePicker[];
 

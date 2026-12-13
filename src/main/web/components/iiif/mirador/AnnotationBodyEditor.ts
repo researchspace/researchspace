@@ -92,9 +92,19 @@ export class researchspaceAnnotationBodyEditor implements MiradorAnnotationBodyE
   }
 
   updateAnnotation(annotation: any) {
-    const textResource = getAnnotationTextResource(this.annotation);
-    if (textResource) {
-      textResource.chars = this.changedRegionTitle;
+    // every text body: a region with several shapes was loaded with one copy of its text per shape,
+    // and the popup and the labels on the image must show the new text whichever copy they read
+    const resources: any[] = this.annotation && this.annotation.resource
+      ? (Array.isArray(this.annotation.resource) ? this.annotation.resource : [this.annotation.resource])
+      : [];
+    const textResources = resources.filter((resource) => resource && resource['@type'] === 'dctypes:Text');
+    if (textResources.length > 0) {
+      textResources.forEach((resource) => { resource.chars = this.changedRegionTitle; });
+    } else {
+      const textResource = getAnnotationTextResource(this.annotation);
+      if (textResource) {
+        textResource.chars = this.changedRegionTitle;
+      }
     }
   }
 }

@@ -270,9 +270,9 @@
                                           <div class="all-annotations" id="annotation-viewer-{{windowId}}">
                                             {{#each annotations}}
                                               <div class="annotation-display annotation-tooltip" data-anno-id="{{id}}">
-                                              
+                                                <div class="button-container" style="align-items: flex-start; gap: 8px;">
                                                   {{#if id}}
-                                                    <mp-template-item>
+                                                    <mp-template-item style="min-width: 0;">
                                                       <mp-draggable iri="{{id}}">
                                                         <semantic-link-container  uri="http://www.researchspace.org/resource/ThinkingFrames" 
                                                                                   urlqueryparam-view="resource-editor"
@@ -288,7 +288,17 @@
                                                       </mp-draggable>
                                                     </mp-template-item>
                                                   {{/if}}
-                                              
+                                                  [[!-- Mirador binds a.edit (the label in its editor) and a.delete (with a confirmation) --]]
+                                                  <div style="flex: 0 0 auto; white-space: nowrap;">
+                                                    {{#if showUpdate}}
+                                                      <a href="#edit" class="edit" title="Edit"><i class="material-symbols-rounded">edit</i></a>
+                                                    {{/if}}
+                                                    {{#if showDelete}}
+                                                      <a href="#delete" class="delete" title="Delete"><i class="material-symbols-rounded">delete</i></a>
+                                                    {{/if}}
+                                                  </div>
+                                                </div>
+
                                                 <div>
                                                   <mp-template-item>
                                                     <semantic-query query="SELECT DISTINCT ?resourceHasAnnotationRepresentation {

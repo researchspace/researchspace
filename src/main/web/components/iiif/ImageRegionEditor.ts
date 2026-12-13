@@ -43,7 +43,9 @@ import type { RegionTarget } from './ImageRegionEditorEvents';
 
 import { renderMirador, removeMirador, scrollToRegions, scrollToRegion } from './mirador/Mirador';
 import { computeDisplayedRegionWithMargin } from './ImageThumbnail';
-import { OARegionAnnotation, getAnnotationTextResource } from 'platform/data/iiif/LDPImageRegionService';
+import {
+  OARegionAnnotation, SemanticAnnotationMode, getAnnotationTextResource, semanticAnnotationKind,
+} from 'platform/data/iiif/LDPImageRegionService';
 import { LayoutChanged } from '../dashboard/DashboardEvents';
 
 export interface ImageRegionEditorConfig {
@@ -87,12 +89,7 @@ interface ImageRegionEditorState {
   allImages: IiifManifestResource[];
 }
 
-export interface SemanticAnnotationMode {
-  id: string;
-  label: string;
-  iri: string;
-  p2TypeIri?: string;
-}
+export type { SemanticAnnotationMode };
 
 /**
  * @example
@@ -114,6 +111,9 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
   private annotationEndpoint: AnnotationEndpoint;
   private infoQueryingCancellation = this.cancellation.derive();
   private manifestQueryingCancellation = this.cancellation.derive();
+  // the event listeners of the current Mirador instance: replaced each time Mirador is rendered,
+  // so that a rendered-again viewer does not handle every event twice
+  private eventsCancellation = this.cancellation.derive();
 
   static readonly propTypes: { [K in keyof ImageRegionEditorProps]?: any } = {
     imageOrRegion: PropTypes.any.isRequired,
@@ -125,11 +125,21 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
   private miradorElement: HTMLElement;
   private miradorInstance: Mirador.Instance;
-  private semanticModeByCanvas = new Map<string, SemanticAnnotationMode>();
+  /**
+   * The semantic mode chosen last in any window: the mode of a window is kept by its annotation
+   * tools (Mirador ContextControls); this one is only the starting mode of new windows and of a
+   * viewer rendered again.
+   */
+  private lastSemanticModeId?: string;
   private semanticModeHandlers = new Map<string, Function>();
-  private canvasIdUpdatedHandlers = new Map<string, Function>();
   private slotsUpdatedSemanticHandler?: Function;
   private windowUpdatedSemanticHandler?: Function;
+  /**
+   * Regions hidden by the page (ShowRegion / HideRegion / ToggleRegion(s) events). Mirador redraws
+   * every shape when the tool changes or the list is reloaded; it asks this set after each render
+   * (state property isAnnotationHidden), so hidden regions stay hidden.
+   */
+  private hiddenRegionIris = new Set<string>();
 
   constructor(props: ImageRegionEditorProps, context: any) {
     super(props, context); 
@@ -137,6 +147,14 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       loading: true,
       allImages: this.normalizeImageProps(props),
     };
+    // regions the page passes as hidden
+    this.state.allImages.forEach((resource) =>
+      (resource.regions || []).forEach((region) => {
+        if (region.visibility === false) {
+          this.hiddenRegionIris.add(region.regionIri);
+        }
+      })
+    );
   }
 
   private normalizeImageProps({ imageOrRegion }: ImageRegionEditorProps) {
@@ -161,34 +179,19 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       return undefined;
     }
 
-    const existingRegions = resource.regions || [];
-    const regionsByIri = new Map(existingRegions.map(region => [region.regionIri, { ...region }]));
-
-    if (!this.miradorInstance || !this.miradorInstance.viewer || !this.miradorInstance.viewer.workspace) {
-      return existingRegions.length > 0 ? Array.from(regionsByIri.values()) : undefined;
-    }
-
-    const windows = this.miradorInstance.viewer.workspace.windows || [];
+    // the regions known so far, and those of the images a window shows now
+    const regionIris = new Set((resource.regions || []).map(region => region.regionIri));
+    const windows = this.miradorInstance?.viewer?.workspace?.windows || [];
     const resourceImages = new Set(resource.images || []);
-
     for (const window of windows) {
-      if (!resourceImages.has(window.canvasID) || !window.annotationsList) {
-        continue;
+      if (resourceImages.has(window.canvasID) && Array.isArray(window.annotationsList)) {
+        window.annotationsList.forEach(annotation => regionIris.add(annotation['@id']));
       }
-
-      window.annotationsList.forEach(annotation => {
-        const regionIri = annotation['@id'];
-        if (!regionsByIri.has(regionIri)) {
-          const renderedVisibility = this.resolveRenderedRegionVisibility(window.canvasID, regionIri);
-          regionsByIri.set(regionIri, {
-            regionIri,
-            visibility: typeof renderedVisibility === 'boolean' ? renderedVisibility : true,
-          });
-        }
-      });
     }
 
-    const regions = Array.from(regionsByIri.values());
+    const regions = Array.from(regionIris)
+      .filter(Boolean)
+      .map(regionIri => ({ regionIri, visibility: !this.hiddenRegionIris.has(regionIri) }));
     return regions.length > 0 ? regions : undefined;
   }
 
@@ -208,6 +211,11 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       source: this.props.id,
       data: { resources: resourcesWithRegions}
     });
+  }
+
+  private findResourceIriForRegion(regionIri: string): string | undefined {
+    const resource = this.state.allImages.find(r => (r.regions || []).some(region => region.regionIri === regionIri));
+    return resource && resource.resourceIri;
   }
 
   private findResourceIriForImage(imageIri: string): string | undefined {
@@ -239,13 +247,13 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     return undefined;
   }
 
-  private triggerRegionVisibilityChangedEvent = (payload: RegionTarget & { visible: boolean; resourceIri?: string }) => {
+  private triggerRegionVisibilityChangedEvent = (payload: { imageIri?: string; regionIri: string; visible: boolean; resourceIri?: string }) => {
     trigger({
       eventType: RegionVisibilityChangedEvent,
       source: this.props.id,
       data: {
         ...payload,
-        resourceIri: payload.resourceIri || this.findResourceIriForImage(payload.imageIri),
+        resourceIri: payload.resourceIri || (payload.imageIri && this.findResourceIriForImage(payload.imageIri)),
       }
     });
   }
@@ -257,13 +265,17 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       const resourceIri = this.state.allImages.find(i => i.images.includes(imageIri)).resourceIri;
       const regionLabel = getAnnotationTextResource(oa).chars;
 
-      let newImages = [...this.state.allImages];
+      if (eventType === RegionRemovedEvent) {
+        this.hiddenRegionIris.delete(regionIri.value);
+      }
+
+      const newImages = [...this.state.allImages];
       const resourceIndex = newImages.findIndex(r => r.resourceIri === resourceIri);
+      let newRegions: IiifManifestResource['regions'] = [];
 
       if (resourceIndex !== -1) {
         const resource = newImages[resourceIndex];
-        const miradorRegions = this.getRegionsForResource(resourceIri, newImages) || [];
-        let newRegions = [...miradorRegions];
+        newRegions = this.getRegionsForResource(resourceIri, newImages) || [];
 
         if (eventType === RegionCreatedEvent) {
           if (!newRegions.some(r => r.regionIri === regionIri.value)) {
@@ -278,19 +290,16 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
       this.setState({ allImages: newImages });
 
-      trigger({
-        eventType: ManifestUpdatedEvent,
-        source: this.props.id,
-        data: { resources: newImages }
-      });
-
+      // No ManifestUpdated here: it re-renders the whole list of resources (tabs, scroll and selection
+      // reset). The list refreshes only the resource of the region on these events, which carry the
+      // regions with their visibility.
       trigger({
         eventType,
         source: this.props.id,
         data: {
-          resourceIri, imageIri, regionIri: regionIri.value, regionLabel
+          resourceIri, imageIri, regionIri: regionIri.value, regionLabel, regions: newRegions,
         }
-      });    
+      });
     }
 
   public shouldComponentUpdate(nextProps: ImageRegionEditorProps, nextState: ImageRegionEditorState) {
@@ -350,6 +359,9 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
     this.cleanupSemanticModeListeners();
     removeMirador(this.miradorInstance, element);
+    // until the new instance is initialized (or if no image is found), no listener acts on the old one
+    this.eventsCancellation.cancelAll();
+    this.miradorInstance = undefined;
 
     const iiifServerUrl = ImageApi.getIIIFServerUrl(this.props.iiifServerUrl);
 
@@ -392,6 +404,10 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     this.manifestQueryingCancellation = this.cancellation.deriveAndCancel(this.manifestQueryingCancellation);
     this.manifestQueryingCancellation.map(Kefir.zip(manifestQuerying)).onValue((allManifests) => {
       const manifests = allManifests.filter((manifest) => manifest !== undefined);
+      if (manifests.length === 0) {
+        // no image could be found (already notified): nothing to show, and no window to configure
+        return;
+      }
       const miradorConfig = this.miradorConfigFromManifest(manifests);
       this.miradorInstance = renderMirador({
         targetElement: element,
@@ -432,7 +448,9 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
   }
 
   private listenToEvents = () => {
-    this.cancellation
+    this.eventsCancellation = this.cancellation.deriveAndCancel(this.eventsCancellation);
+    const events = this.eventsCancellation;
+    events
       .map(
         listen({
           eventType: AddResourceImagesEvent,
@@ -508,7 +526,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
 
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: RemoveRegion,
@@ -557,7 +575,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         }
       });
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: HighlightRegion,
@@ -570,7 +588,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         }
       });
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: ShowRegionEvent,
@@ -582,13 +600,14 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           const data = event.data as any;
           const regionIri = data && data.regionIri;
           const imageIri = regionIri ? this.resolveImageIriForRegion(regionIri, data.imageIri) : undefined;
-          if (imageIri && regionIri) {
+          // visibility is kept per region: an image not shown yet gets it when it is opened
+          if (regionIri) {
             this.setRegionVisibility(imageIri, regionIri, true);
           }
         }
       });
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: HideRegionEvent,
@@ -600,13 +619,14 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           const data = event.data as any;
           const regionIri = data && data.regionIri;
           const imageIri = regionIri ? this.resolveImageIriForRegion(regionIri, data.imageIri) : undefined;
-          if (imageIri && regionIri) {
+          // visibility is kept per region: an image not shown yet gets it when it is opened
+          if (regionIri) {
             this.setRegionVisibility(imageIri, regionIri, false);
           }
         }
       });
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: ToggleRegionEvent,
@@ -618,13 +638,14 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           const data = event.data as any;
           const regionIri = data && data.regionIri;
           const imageIri = regionIri ? this.resolveImageIriForRegion(regionIri, data.imageIri) : undefined;
-          if (imageIri && regionIri) {
+          // visibility is kept per region: an image not shown yet gets it when it is opened
+          if (regionIri) {
             this.toggleRegionVisibility(imageIri, regionIri);
           }
         }
       });
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: ToggleRegionsEvent,
@@ -643,7 +664,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       });
 
 
-    this.cancellation
+    events
       .map(
         listen({
           eventType: ZoomToRegionEvent,
@@ -690,8 +711,8 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         }
       })
 
-      this.cancellation
-      .map(
+      events
+        .map(
         listen({
           eventType: LayoutChanged
         })
@@ -723,20 +744,13 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
   private getDefaultSemanticMode = (): SemanticAnnotationMode | undefined =>
     this.getAvailableSemanticModes()[0];
 
+  private findSemanticMode = (modeId?: string): SemanticAnnotationMode | undefined =>
+    modeId ? this.getAvailableSemanticModes().find(mode => mode.id === modeId) : undefined;
+
   private getWindowById = (windowId: string): Mirador.Window | undefined =>
     this.miradorInstance?.viewer?.workspace?.windows?.find(w => w.id === windowId);
 
-  private ensureSemanticModeForCanvas = (canvasId?: string | null) => {
-    if (!canvasId || this.semanticModeByCanvas.has(canvasId)) {
-      return;
-    }
-
-    const defaultMode = this.getDefaultSemanticMode();
-    if (defaultMode) {
-      this.semanticModeByCanvas.set(canvasId, defaultMode);
-    }
-  }
-
+  /** Keeps the mode chosen last, the starting mode of new windows and of a viewer rendered again. */
   private bindSemanticModeListeners = () => {
     if (!this.miradorInstance?.eventEmitter || !this.miradorInstance?.viewer?.workspace) {
       return;
@@ -746,34 +760,18 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       if (!win || this.semanticModeHandlers.has(win.id)) {
         return;
       }
-
-      this.ensureSemanticModeForCanvas(win.canvasID);
-
-      const modeHandler = (_event: any, mode: SemanticAnnotationMode) => {
-        if (!mode || !mode.id) {
-          return;
+      const modeHandler = (_event: any, mode: { id?: string }) => {
+        if (mode && mode.id) {
+          this.lastSemanticModeId = mode.id;
+          // windows opened later in this viewer read their starting mode from its live config
+          const config = (this.miradorInstance?.saveController as any)?.currentConfig;
+          if (config) {
+            config.initialAnnotationModeId = mode.id;
+          }
         }
-
-        const currentWindow = this.getWindowById(win.id);
-        const canvasId = currentWindow?.canvasID || win.canvasID;
-        if (!canvasId) {
-          return;
-        }
-
-        this.semanticModeByCanvas.set(canvasId, mode);
       };
-
-      const canvasUpdatedHandler = (_event: any, payload?: { canvasID?: string; canvasId?: string }) => {
-        const currentWindow = this.getWindowById(win.id);
-        const canvasId = payload?.canvasID || payload?.canvasId || currentWindow?.canvasID || win.canvasID;
-        this.ensureSemanticModeForCanvas(canvasId);
-      };
-
       this.miradorInstance.eventEmitter.subscribe(`semanticAnnotationModeChanged.${win.id}`, modeHandler);
-      this.miradorInstance.eventEmitter.subscribe(`currentCanvasIDUpdated.${win.id}`, canvasUpdatedHandler);
-
       this.semanticModeHandlers.set(win.id, modeHandler);
-      this.canvasIdUpdatedHandlers.set(win.id, canvasUpdatedHandler);
     };
 
     this.miradorInstance.viewer.workspace.windows.forEach(bindWindow);
@@ -786,63 +784,53 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
 
     if (!this.windowUpdatedSemanticHandler) {
-      this.windowUpdatedSemanticHandler = (_event: any, payload?: { window?: Mirador.Window; id?: string; canvasID?: string }) => {
-        if (payload?.window) {
-          bindWindow(payload.window);
-          this.ensureSemanticModeForCanvas(payload.window.canvasID);
-          return;
+      this.windowUpdatedSemanticHandler = (_event: any, payload?: { id?: string }) => {
+        const win = payload?.id ? this.getWindowById(payload.id) : undefined;
+        if (win) {
+          bindWindow(win);
+        } else {
+          this.miradorInstance?.viewer?.workspace?.windows?.forEach(bindWindow);
         }
-
-        if (payload?.id) {
-          const win = this.getWindowById(payload.id);
-          if (win) {
-            bindWindow(win);
-            this.ensureSemanticModeForCanvas(payload.canvasID || win.canvasID);
-          }
-          return;
-        }
-
-        this.miradorInstance?.viewer?.workspace?.windows?.forEach(bindWindow);
       };
       this.miradorInstance.eventEmitter.subscribe('windowUpdated', this.windowUpdatedSemanticHandler);
     }
   }
 
   private cleanupSemanticModeListeners = () => {
-    if (!this.miradorInstance?.eventEmitter) {
-      this.semanticModeHandlers.clear();
-      this.canvasIdUpdatedHandlers.clear();
-      this.slotsUpdatedSemanticHandler = undefined;
-      this.windowUpdatedSemanticHandler = undefined;
-      return;
-    }
-
-    this.semanticModeHandlers.forEach((handler, windowId) => {
-      this.miradorInstance.eventEmitter.unsubscribe(`semanticAnnotationModeChanged.${windowId}`, handler);
-    });
-    this.canvasIdUpdatedHandlers.forEach((handler, windowId) => {
-      this.miradorInstance.eventEmitter.unsubscribe(`currentCanvasIDUpdated.${windowId}`, handler);
-    });
-
-    if (this.slotsUpdatedSemanticHandler) {
-      this.miradorInstance.eventEmitter.unsubscribe('slotsUpdated', this.slotsUpdatedSemanticHandler);
-    }
-    if (this.windowUpdatedSemanticHandler) {
-      this.miradorInstance.eventEmitter.unsubscribe('windowUpdated', this.windowUpdatedSemanticHandler);
+    const eventEmitter = this.miradorInstance?.eventEmitter;
+    if (eventEmitter) {
+      this.semanticModeHandlers.forEach((handler, windowId) => {
+        eventEmitter.unsubscribe(`semanticAnnotationModeChanged.${windowId}`, handler);
+      });
+      if (this.slotsUpdatedSemanticHandler) {
+        eventEmitter.unsubscribe('slotsUpdated', this.slotsUpdatedSemanticHandler);
+      }
+      if (this.windowUpdatedSemanticHandler) {
+        eventEmitter.unsubscribe('windowUpdated', this.windowUpdatedSemanticHandler);
+      }
     }
 
     this.semanticModeHandlers.clear();
-    this.canvasIdUpdatedHandlers.clear();
     this.slotsUpdatedSemanticHandler = undefined;
     this.windowUpdatedSemanticHandler = undefined;
   }
 
-  private getSemanticModeForCanvas = (canvasId?: string | null): SemanticAnnotationMode | undefined => {
-    if (!canvasId) {
-      return this.getDefaultSemanticMode();
-    }
-
-    return this.semanticModeByCanvas.get(canvasId) || this.getDefaultSemanticMode();
+  /**
+   * The mode a new annotation of this image is created with: the one its window's annotation tools
+   * show (Mirador ContextControls keeps it per window), so that what is saved is what is shown.
+   */
+  private getSemanticModeForCanvas = (canvasId?: string | null, windowId?: string): SemanticAnnotationMode | undefined => {
+    const windows = this.miradorInstance?.viewer?.workspace?.windows || [];
+    // the window the annotation was drawn in; else one showing its image
+    const window = (windowId && windows.find(w => w.id === windowId))
+      || (canvasId ? windows.find(w => w.canvasID === canvasId) : undefined);
+    const contextControls = (window?.focusModules?.ImageView as any)?.hud?.contextControls;
+    const shown = contextControls && typeof contextControls.getCurrentSemanticAnnotationMode === 'function'
+      ? contextControls.getCurrentSemanticAnnotationMode()
+      : undefined;
+    return this.findSemanticMode(shown?.id)
+      || this.findSemanticMode(this.lastSemanticModeId)
+      || this.getDefaultSemanticMode();
   }
 
   private queryManifestParameters({
@@ -899,7 +887,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       this.triggerRegionUpdatedEvent(RegionCreatedEvent),
       this.triggerRegionUpdatedEvent(RegionUpdatedEvent),
       this.triggerRegionUpdatedEvent(RegionRemovedEvent),
-      (canvasId) => this.getSemanticModeForCanvas(canvasId),
+      (canvasId, windowId) => this.getSemanticModeForCanvas(canvasId, windowId),
       this.props.annotationDataContext,
     );
 
@@ -936,7 +924,8 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         },
       },
       availableAnnotationModes: this.getAvailableSemanticModes(),
-  //annotationModeDebugShowIri: true,
+      initialAnnotationModeId: this.lastSemanticModeId,
+      isAnnotationHidden: (annotationId: string) => this.hiddenRegionIris.has(annotationId),
       showAnnotationTextLabels: true,
       annotationTextLabelMaxLength: 120,
       annotationTextLabelPinOffsetX: -15,
@@ -992,34 +981,46 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       const boundingBox =
         parseImageSubarea(annotation.on[0].selector.default.value).get();
 
+      // a little context around the region, and some more around a point or a small region
       return computeDisplayedRegionWithMargin(
-        boundingBox, viewport, 0.05
+        boundingBox, viewport, 0.05, 0.1
       );
     }).onEnd(() => {
       // make observable active (hot)
     });
   }
 
+  private isRegionVisible(regionIri: string): boolean {
+    return !this.hiddenRegionIris.has(regionIri);
+  }
+
+  /** Records the visibility of these regions, and mirrors it in allImages (sent with the list events). */
   private updateRegionVisibilityState(
-    updates: Array<{ imageIri: string, regionIri: string, visible: boolean }>,
+    updates: Array<{ imageIri?: string, regionIri: string, visible: boolean }>,
     onCommitted?: (newAllImages: IiifManifestResource[]) => void
   ): IiifManifestResource[] {
+    updates.forEach(({ regionIri, visible }) => {
+      if (visible) {
+        this.hiddenRegionIris.delete(regionIri);
+      } else {
+        this.hiddenRegionIris.add(regionIri);
+      }
+    });
+
     const newAllImages = this.state.allImages.map(resource => {
       const resourceImages = resource.images || [];
-      const relevantUpdates = updates.filter(update => resourceImages.includes(update.imageIri));
+      // the resource showing the image, or (no image given) the one that lists the region
+      const relevantUpdates = updates.filter(update => update.imageIri
+        ? resourceImages.includes(update.imageIri)
+        : (resource.regions || []).some(region => region.regionIri === update.regionIri));
       if (relevantUpdates.length === 0) {
         return resource;
       }
 
       const regionsByIri = new Map((resource.regions || []).map(region => [region.regionIri, { ...region }]));
-
       relevantUpdates.forEach(update => {
-        const existingRegion = regionsByIri.get(update.regionIri);
-        regionsByIri.set(update.regionIri, existingRegion
-          ? { ...existingRegion, visibility: update.visible }
-          : { regionIri: update.regionIri, visibility: update.visible });
+        regionsByIri.set(update.regionIri, { regionIri: update.regionIri, visibility: update.visible });
       });
-
       return { ...resource, regions: Array.from(regionsByIri.values()) };
     });
     this.setState({ allImages: newAllImages }, () => {
@@ -1073,47 +1074,9 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
   }
 
-  private resolveRenderedRegionVisibility(imageIri: string, regionIri: string): boolean | undefined {
-    if (!this.miradorInstance || !this.miradorInstance.viewer || !this.miradorInstance.viewer.workspace) {
-      return undefined;
-    }
-
-    const windows = this.miradorInstance.viewer.workspace.windows || [];
-    const window = windows.find(w => w && w.canvasID === imageIri);
-    if (!window) {
-      return undefined;
-    }
-
-    const layer = this.getAnnotationLayer(window);
-    const shapesMap = this.getAnnotationShapesMap(layer);
-    const shapes = shapesMap && shapesMap[regionIri];
-    if (!Array.isArray(shapes) || shapes.length === 0) {
-      return undefined;
-    }
-
-    return shapes.some(shape => !(shape && (shape.visible === false || shape._visible === false)));
-  }
-
-  private resolveRegionVisibility(imageIri: string, regionIri: string): boolean {
-    for (const resource of this.state.allImages) {
-      if (!(resource.images || []).includes(imageIri)) continue;
-      const region = resource.regions && resource.regions.find(r => r.regionIri === regionIri);
-      if (region && typeof region.visibility === 'boolean') {
-        return region.visibility;
-      }
-    }
-
-    const renderedVisibility = this.resolveRenderedRegionVisibility(imageIri, regionIri);
-    if (typeof renderedVisibility === 'boolean') {
-      return renderedVisibility;
-    }
-
-    return false;
-  }
-
-  private setRegionVisibility = (imageIri: string, regionIri: string, visible: boolean): IiifManifestResource[] => {
+  private setRegionVisibility = (imageIri: string | undefined, regionIri: string, visible: boolean): IiifManifestResource[] => {
     const newImages = this.updateRegionVisibilityState([{ imageIri, regionIri, visible }]);
-    const windows = this.miradorInstance.viewer.workspace.windows;
+    const windows = this.miradorInstance?.viewer?.workspace?.windows || [];
     for (const window of windows) {
       this.setRegionVisibilityInWindow(window, imageIri, regionIri, visible);
     }
@@ -1121,91 +1084,36 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       imageIri,
       regionIri,
       visible,
-      resourceIri: this.findResourceIriForImage(imageIri),
+      resourceIri: imageIri ? this.findResourceIriForImage(imageIri) : this.findResourceIriForRegion(regionIri),
     });
     return newImages;
   }
 
-  private setAllRegionsVisibility = (visible: boolean): IiifManifestResource[] => {
-    const updates = [];
-    this.state.allImages.forEach(resource => {
-      if (resource.regions) {
-        resource.regions.forEach(region => {
-          (resource.images || []).forEach(imageIri => {
-            updates.push({ imageIri, regionIri: region.regionIri, visible });
-          });
-        });
-      }
-    });
-    const newImages = this.updateRegionVisibilityState(updates);
+  private toggleRegionVisibility = (imageIri: string | undefined, regionIri: string): IiifManifestResource[] =>
+    this.setRegionVisibility(imageIri, regionIri, !this.isRegionVisible(regionIri));
 
-    const windows = this.miradorInstance.viewer.workspace.windows;
-    for (const window of windows) {
-      const layer = this.getAnnotationLayer(window);
-      const shapesMap = this.getAnnotationShapesMap(layer);
-
-      if (shapesMap) {
-        Object.keys(shapesMap).forEach(key => {
-          const shapes = shapesMap[key];
-          if (shapes) {
-            shapes.forEach(shape => {
-              this.applyShapeVisibility(shape, visible);
-            });
-          }
-        });
-        this.redrawAndSyncAnnotationLayer(layer);
-      }
-    }
-
-    return newImages;
-  }
-
-  private toggleRegionVisibility = (imageIri: string, regionIri: string): IiifManifestResource[] => {
-    const current = this.resolveRegionVisibility(imageIri, regionIri);
-    return this.setRegionVisibility(imageIri, regionIri, !current);
-  }
-
+  /** Toggles each of the regions (selection action); the list is refreshed once, at the end. */
   private toggleRegionsVisibility(regionIris: string[]): IiifManifestResource[] {
     const wantedRegionIris = Array.from(new Set((regionIris || []).filter(Boolean)));
     const updates: Array<{ imageIri: string, regionIri: string, visible: boolean }> = [];
     const resourceIriByImage = new Map<string, string>();
-    const seenTargets = new Set<string>();
-    const windows = this.miradorInstance.viewer.workspace.windows;
+    const windows = this.miradorInstance?.viewer?.workspace?.windows || [];
 
-    // Use the component state as the source of truth for current region visibility.
-    // ToggleRegionsEvent only provides region IRIs, so batch toggling must derive the
-    // current visibility from allImages[*].regions[*].visibility rather than from the
-    // viewer or ad-hoc image resolution.
-    this.state.allImages.forEach(resource => {
-      const resourceImages = resource.images || [];
-      const resourceRegions = resource.regions || [];
-
-      resourceRegions.forEach(region => {
-        if (!wantedRegionIris.includes(region.regionIri)) return;
-
-        resourceImages.forEach(imageIri => {
-          const key = `${imageIri}::${region.regionIri}`;
-          if (seenTargets.has(key)) return;
-          seenTargets.add(key);
-          resourceIriByImage.set(imageIri, resource.resourceIri);
-          updates.push({ imageIri, regionIri: region.regionIri, visible: !region.visibility });
-        });
-      });
-    });
-
-    // Backward-compatible fallback: if a selected region is not present in allImages yet,
-    // try to resolve it from the current viewer state.
     wantedRegionIris.forEach(regionIri => {
-      const alreadyPlanned = updates.some(update => update.regionIri === regionIri);
-      if (alreadyPlanned) return;
-
+      const visible = !this.isRegionVisible(regionIri);
+      // a region known to the list is on one of the images of its resource
+      const resource = this.state.allImages.find(r => (r.regions || []).some(region => region.regionIri === regionIri));
+      if (resource) {
+        (resource.images || []).forEach(imageIri => {
+          resourceIriByImage.set(imageIri, resource.resourceIri);
+          updates.push({ imageIri, regionIri, visible });
+        });
+        return;
+      }
       const imageIri = this.resolveImageIriForRegion(regionIri);
-      if (!imageIri) return;
-
-      const key = `${imageIri}::${regionIri}`;
-      if (seenTargets.has(key)) return;
-      seenTargets.add(key);
-      updates.push({ imageIri, regionIri, visible: !this.resolveRegionVisibility(imageIri, regionIri) });
+      if (imageIri) {
+        updates.push({ imageIri, regionIri, visible });
+      }
     });
 
     updates.forEach(({ imageIri, regionIri, visible }) => {
@@ -1214,7 +1122,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       }
     });
 
-    const newImages = this.updateRegionVisibilityState(updates, (committedImages) => {
+    return this.updateRegionVisibilityState(updates, (committedImages) => {
       updates.forEach(({ imageIri, regionIri, visible }) => {
         this.triggerRegionVisibilityChangedEvent({
           imageIri,
@@ -1223,22 +1131,18 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           resourceIri: resourceIriByImage.get(imageIri) || this.findResourceIriForImage(imageIri),
         });
       });
-
+      // the eye icons of the list are rendered from the regions of this event
       this.triggerManifestUpdatedEvent(committedImages);
     });
-
-    return newImages;
   }
 
-  private setRegionVisibilityInWindow = (window: Mirador.Window, imageIri: string, regionIri: string, visible: boolean) => {
-    if (!window || window.canvasID !== imageIri) return;
+  /** Shows or hides the region's shapes in a window, if it shows them. */
+  private setRegionVisibilityInWindow = (window: Mirador.Window, _imageIri: string | undefined, regionIri: string, visible: boolean) => {
+    if (!window) return;
 
     const layer = this.getAnnotationLayer(window);
     const shapesMap = this.getAnnotationShapesMap(layer);
-
-    if (!shapesMap) return;
-
-    const shapes = shapesMap[regionIri];
+    const shapes = shapesMap && shapesMap[regionIri];
     if (shapes) {
       shapes.forEach(shape => {
         this.applyShapeVisibility(shape, visible);
@@ -1247,40 +1151,6 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
   }
 
-  private toggleAllRegionsVisibility = (): IiifManifestResource[] => {
-    const updates = [];
-    this.state.allImages.forEach(resource => {
-      if (resource.regions) {
-        resource.regions.forEach(region => {
-          (resource.images || []).forEach(imageIri => {
-            updates.push({ imageIri, regionIri: region.regionIri, visible: !region.visibility });
-          });
-        });
-      }
-    });
-    const newImages = this.updateRegionVisibilityState(updates);
-
-    const windows = this.miradorInstance.viewer.workspace.windows;
-    for (const window of windows) {
-      const layer = this.getAnnotationLayer(window);
-      const shapesMap = this.getAnnotationShapesMap(layer);
-
-      if (shapesMap) {
-        Object.keys(shapesMap).forEach(key => {
-          const shapes = shapesMap[key];
-          if (shapes) {
-            shapes.forEach(shape => {
-              const currentlyVisible = !(shape.visible === false || shape._visible === false);
-              this.applyShapeVisibility(shape, !currentlyVisible);
-            });
-          }
-        });
-        this.redrawAndSyncAnnotationLayer(layer);
-      }
-    }
-
-    return newImages;
-  }
 }
 
 class AnnotationEndpointProxy implements AnnotationEndpoint {
@@ -1289,36 +1159,13 @@ class AnnotationEndpointProxy implements AnnotationEndpoint {
     private onCreated: (regionIri: Rdf.Iri, oa: OARegionAnnotation) => void,
     private onUpdated: (regionIri: Rdf.Iri, oa: OARegionAnnotation) => void,
     private onRemoved: (regionIri: Rdf.Iri, oa: OARegionAnnotation) => void,
-    private resolveSemanticModeForCanvas?: (canvasId?: string | null) => SemanticAnnotationMode | undefined,
+    private resolveSemanticModeForCanvas?: (canvasId?: string | null, windowId?: string) => SemanticAnnotationMode | undefined,
     private annotationDataContext?: any,
   ) {}
 
   private getCanvasIdFromAnnotation = (annotation: OARegionAnnotation): string | undefined => {
     const target = annotation?.on?.[0] as any;
     return target?.full || target?.['@id'] || target?.source || undefined;
-  }
-
-  private applySemanticModeToAnnotation = (annotation: OARegionAnnotation, mode?: SemanticAnnotationMode) => {
-    if (!mode) {
-      return;
-    }
-
-    const annotationWithSemanticMode = annotation as any;
-    annotationWithSemanticMode.semanticMode = mode.id;
-    annotationWithSemanticMode.semanticModeLabel = mode.label;
-    annotationWithSemanticMode.representsResourcesOfType = mode.iri;
-    annotationWithSemanticMode.representsResourcesOfP2Type = mode?.p2TypeIri;
-
-    const resources = Array.isArray(annotationWithSemanticMode.resource)
-      ? annotationWithSemanticMode.resource
-      : (annotationWithSemanticMode.resource ? [annotationWithSemanticMode.resource] : []);
-
-    resources.forEach((resource: any) => {
-      if (resource && typeof resource === 'object') {
-        resource.semanticMode = mode.id;
-        resource.semanticModeLabel = mode.label;
-      }
-    });
   }
 
   init = this.endpoint.init ? () =>  {
@@ -1331,13 +1178,19 @@ class AnnotationEndpointProxy implements AnnotationEndpoint {
 
   create(annotation: OARegionAnnotation) {
     const canvasId = this.getCanvasIdFromAnnotation(annotation);
-    const semanticMode = this.resolveSemanticModeForCanvas ? this.resolveSemanticModeForCanvas(canvasId) : undefined;
-    this.applySemanticModeToAnnotation(annotation, semanticMode);
-
-    if (this.annotationDataContext) {
-      annotation.annotationDataContext = this.annotationDataContext;
-      annotation.annotationDataContext["semanticMode"] = semanticMode["id"];
-      annotation.annotationDataContext["semanticModeLabel"] = semanticMode["label"];
+    const mode = this.resolveSemanticModeForCanvas
+      ? this.resolveSemanticModeForCanvas(canvasId, annotation.miradorWindowId)
+      : undefined;
+    if (mode) {
+      // copies: the context is the component's props, shared by every annotation
+      const context = { ...(this.annotationDataContext || {}) };
+      annotation.semanticAnnotation = { mode: { ...mode }, context };
+      if (semanticAnnotationKind(mode) === 'samplingSite' && !context.activityIri && !context.objectIri) {
+        addNotification({
+          level: 'warning',
+          message: 'The region is saved without a sampling site: the viewer was given neither the activity nor the object sampled.',
+        });
+      }
     }
 
     return this.endpoint.create(annotation)

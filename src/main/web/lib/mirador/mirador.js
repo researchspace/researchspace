@@ -133055,6 +133055,10 @@ S2.define('jquery.select2',[
 
     ],
     'annotationModeDebugShowIri': false,
+    // ResearchSpace: id of the semantic annotation mode a new window starts with (the first one by default)
+    'initialAnnotationModeId': null,
+    // ResearchSpace: function(annotationId) -> true when the annotation is hidden; applied after every render
+    'isAnnotationHidden': null,
 
     'availableAnnotationDrawingTools': [
        'Rectangle', 'Ellipse', 'Freehand', 'Polygon', 'Pin'
@@ -136459,14 +136463,24 @@ S2.define('jquery.select2',[
         return;
       }
       if (params.annotations.length === 0) {
+        _this.cancelViewerShow(api);
+        // ResearchSpace: not at once, so that the pointer can cross from the annotation (or from the
+        // corner of its box, outside an ellipse or a polygon) to its popup, to use its links and buttons
         if (!api.cache.hidden) {
-          api.disable(false);
-          api.hide(params.triggerEvent);
-          api.cache.annotations = [];
-          api.cache.hidden = true;
-          api.disable(true);
+          _this.scheduleViewerHide(api);
         }
       } else {
+        _this.cancelViewerHide(api);
+        // ResearchSpace: the pointer left a smaller annotation for one around it (e.g. the whole image)
+        // while it may be on its way to the popup: switch only if it stays there
+        var shown = api.cache.annotations || [];
+        var subsetOfShown = !api.cache.hidden && !params.deferred && params.annotations.length < shown.length &&
+          jQuery.grep(params.annotations, function(a) { return jQuery.inArray(a, shown) < 0; }).length === 0;
+        if (subsetOfShown) {
+          _this.deferViewerUpdate(api, params);
+          return;
+        }
+        _this.cancelViewerUpdate(api);
         var oldAnnotations = api.cache.annotations;
         var isTheSame = oldAnnotations.length == params.annotations.length;
         if (isTheSame) {
@@ -136477,18 +136491,219 @@ S2.define('jquery.select2',[
             }
           }
         }
+        // ResearchSpace: the same annotation objects, but edited (Mirador changes their text in place)
+        if (isTheSame && api.cache.signature !== _this.annotationsSignature(params.annotations)) {
+          isTheSame = false;
+        }
+        // ResearchSpace: a large annotation (e.g. the whole image) opens its popup only once the pointer
+        // rests on it, so that crossing it towards a smaller one does not cover that one with the popup
+        if ((api.cache.hidden || !isTheSame) && !params.intended && _this.isLargeAnnotation(params.boxes)) {
+          _this.deferViewerShow(api, params);
+          return;
+        }
+        _this.cancelViewerShow(api);
+        // ResearchSpace: the same annotations, but the pointer has moved far from their popup (e.g. across
+        // a large annotation, whose popup opened where the pointer entered it): place it again. Not
+        // when the pointer is near: it may be on its way to the popup's links.
+        if (!api.cache.hidden && isTheSame && _this.isPointerFarFromViewer(api, params.position)) {
+          _this.placeViewer(api, params);
+          api.reposition(params.triggerEvent, true);
+        }
         if (api.cache.hidden || !isTheSame) {
           api.disable(false);
           _this.setTooltipContent(params.annotations);
           api.cache.origin = params.triggerEvent;
+          // ResearchSpace: next to the annotation, or at the pointer. The trigger is not a mouse
+          // event, so qTip's 'mouse' target would use a mouse position it recorded earlier, which is
+          // stale over the image (OpenSeadragon and paper.js handle the mouse moves there)
+          _this.placeViewer(api, params);
           api.reposition(params.triggerEvent, true);
           api.show(params.triggerEvent);
+          _this.trackPointerOverViewer(api);
           api.cache.annotations = params.annotations;
+          api.cache.signature = _this.annotationsSignature(params.annotations);
           api.cache.hidden = false;
           _this.removeAllEvents();
           _this.addViewerEvents(api,api.cache.params);
         }
       }
+    },
+
+    /** ResearchSpace: hides the popup now (the view moves, or the pointer left it). */
+    hideViewerNow: function(api) {
+      api = api || jQuery(this.targetElement).qtip('api');
+      if (!api) { return; }
+      this.cancelViewerHide(api);
+      this.cancelViewerUpdate(api);
+      this.cancelViewerShow(api);
+      if (api.cache.hidden || this.inEditOrCreateMode) { return; }
+      api.disable(false);
+      api.hide();
+      api.cache.annotations = [];
+      api.cache.hidden = true;
+      api.disable(true);
+    },
+
+    /** ResearchSpace: hides the popup in a moment, unless the pointer is over it by then. */
+    scheduleViewerHide: function(api) {
+      var _this = this;
+      if (api.cache.hideTimer) { return; }
+      api.cache.hideTimer = setTimeout(function() {
+        api.cache.hideTimer = null;
+        if (!api.cache.pointerInside) {
+          _this.hideViewerNow(api);
+        }
+      }, 400);
+    },
+
+    /** ResearchSpace: the popup stays while the pointer is over it (qTip creates it on its first show). */
+    trackPointerOverViewer: function(api) {
+      var _this = this;
+      var tooltip = api.elements.tooltip;
+      if (!tooltip || tooltip.data('rsPointerTracking')) { return; }
+      tooltip.data('rsPointerTracking', true);
+      tooltip.on('mouseenter.rsPointer', function() {
+        api.cache.pointerInside = true;
+        _this.cancelViewerHide(api);
+        _this.cancelViewerUpdate(api);
+      });
+      tooltip.on('mouseleave.rsPointer', function() {
+        api.cache.pointerInside = false;
+        _this.scheduleViewerHide(api);
+      });
+    },
+
+    /** ResearchSpace: ids and texts of the annotations, to notice an edit of the ones shown. */
+    annotationsSignature: function(annotations) {
+      return jQuery.map(annotations, function(annotation) {
+        var resources = jQuery.isArray(annotation.resource) ? annotation.resource : [annotation.resource];
+        return annotation['@id'] + '|' + jQuery.map(resources, function(r) { return r && r.chars; }).join('|');
+      }).join('||');
+    },
+
+    /** ResearchSpace: whether the annotation spans over 40% of the viewer's width or height. */
+    isLargeAnnotation: function(boxes) {
+      if (!boxes) { return false; }
+      var a = boxes.annotation, v = boxes.viewer;
+      var visibleWidth = Math.max(0, Math.min(a.right, v.right) - Math.max(a.left, v.left));
+      var visibleHeight = Math.max(0, Math.min(a.bottom, v.bottom) - Math.max(a.top, v.top));
+      return visibleWidth > 0.4 * (v.right - v.left) || visibleHeight > 0.4 * (v.bottom - v.top);
+    },
+
+    /** ResearchSpace: shows the popup once the pointer has rested (each move restarts the wait). */
+    deferViewerShow: function(api, params) {
+      var _this = this;
+      if (api.cache.showTimer) { clearTimeout(api.cache.showTimer); }
+      api.cache.showTimer = setTimeout(function() {
+        api.cache.showTimer = null;
+        _this.showViewer(jQuery.extend({}, params, { intended: true }));
+      }, 450);
+    },
+
+    cancelViewerShow: function(api) {
+      if (api && api.cache.showTimer) {
+        clearTimeout(api.cache.showTimer);
+        api.cache.showTimer = null;
+      }
+    },
+
+    deferViewerUpdate: function(api, params) {
+      var _this = this;
+      api.cache.pendingParams = params;
+      if (api.cache.updateTimer) { return; }
+      api.cache.updateTimer = setTimeout(function() {
+        api.cache.updateTimer = null;
+        var pending = api.cache.pendingParams;
+        api.cache.pendingParams = null;
+        if (pending && !api.cache.pointerInside) {
+          _this.showViewer(jQuery.extend({}, pending, { deferred: true }));
+        }
+      }, 500);
+    },
+
+    cancelViewerUpdate: function(api) {
+      if (api && api.cache.updateTimer) {
+        clearTimeout(api.cache.updateTimer);
+        api.cache.updateTimer = null;
+      }
+      if (api) { api.cache.pendingParams = null; }
+    },
+
+    cancelViewerHide: function(api) {
+      if (api && api.cache.hideTimer) {
+        clearTimeout(api.cache.hideTimer);
+        api.cache.hideTimer = null;
+      }
+    },
+
+    /** ResearchSpace: whether the pointer (client coordinates) is over 150px away from the popup. */
+    isPointerFarFromViewer: function(api, pointer) {
+      var tooltip = api.elements.tooltip;
+      if (!pointer || !isFinite(pointer.x) || !isFinite(pointer.y) || !tooltip || !tooltip[0]) { return false; }
+      var r = tooltip[0].getBoundingClientRect();
+      var dx = Math.max(r.left - pointer.x, 0, pointer.x - r.right);
+      var dy = Math.max(r.top - pointer.y, 0, pointer.y - r.bottom);
+      return Math.sqrt(dx * dx + dy * dy) > 150;
+    },
+
+    /**
+     * ResearchSpace: places the popup next to the hovered annotation (params.boxes), at its real
+     * size: above it on the right, above on the left, below on the right or below on the left,
+     * whichever fits in the viewer first. For an annotation that spans much of the view (over 40% of
+     * its width or height), the same around the pointer, a little away from it.
+     */
+    placeViewer: function(api, params) {
+      var pointer = params.position;
+      if (!pointer || !isFinite(pointer.x) || !isFinite(pointer.y)) { return; }
+
+      var tooltip = api.elements.tooltip;
+      var width = tooltip && tooltip.outerWidth() || 260;
+      var height = tooltip && tooltip.outerHeight() || 90;
+      var gap = 6;
+      // around the pointer: a little away from it, so that the popup is not under the pointer (Mirador
+      // stops updating it while the pointer is near it) and does not cover what is next to the pointer
+      var around = 16;
+      var target = { left: pointer.x - around, top: pointer.y - around, right: pointer.x + around, bottom: pointer.y + around };
+      var viewerBox = params.boxes ? params.boxes.viewer : null;
+
+      // a large annotation (e.g. the whole image): its edges are far from the pointer
+      if (params.boxes && !this.isLargeAnnotation(params.boxes)) {
+        target = params.boxes.annotation;
+      }
+
+      var t = target;
+      var candidates = [
+        { x: t.right, y: t.top - gap, my: 'bottom left', left: t.right, top: t.top - gap - height },
+        { x: t.left, y: t.top - gap, my: 'bottom right', left: t.left - width, top: t.top - gap - height },
+        { x: t.right, y: t.bottom + gap, my: 'top left', left: t.right, top: t.bottom + gap },
+        { x: t.left, y: t.bottom + gap, my: 'top right', left: t.left - width, top: t.bottom + gap }
+      ];
+      var place = null;
+      for (var i = 0; i < candidates.length && viewerBox; i++) {
+        var c = candidates[i];
+        if (c.left >= viewerBox.left && c.top >= viewerBox.top &&
+            c.left + width <= viewerBox.right && c.top + height <= viewerBox.bottom) {
+          place = c;
+          break;
+        }
+      }
+      // nothing fits: next to the pointer (qTip shifts it into the viewer)
+      place = place || { x: pointer.x + around, y: pointer.y - around, my: 'bottom left' };
+
+      // qTip places an [x, y] target within the tooltip's container: page coordinates minus the
+      // container's offset, as qTip itself does for its 'mouse' target
+      var container = jQuery(api.options.position.container);
+      var offset = container.length && container.css('position') !== 'static'
+        ? container.offset()
+        : { left: 0, top: 0 };
+      // qTip's setter also writes the corner to api.position, which exists only once the tooltip has
+      // been positioned; qTip replaces it on the next reposition
+      if (!api.position) { api.position = {}; }
+      api.set('position.my', place.my);
+      api.set('position.target', [
+        place.x + (window.pageXOffset || document.documentElement.scrollLeft || 0) - offset.left,
+        place.y + (window.pageYOffset || document.documentElement.scrollTop || 0) - offset.top
+      ]);
     },
 
     setTooltipContent: function(annotations) {
@@ -136509,10 +136724,12 @@ S2.define('jquery.select2',[
       jQuery.each(annotations, function(index, annotation) {
         tags = [];
         if (jQuery.isArray(annotation.resource)) {
+          // ResearchSpace: the first text, as the labels on the image (was the last one)
+          annoText = undefined;
           jQuery.each(annotation.resource, function(index, value) {
             if (value['@type'] === "oa:Tag") {
               tags.push(value.chars);
-            } else {
+            } else if (annoText === undefined) {
               annoText = value.chars;
             }
           });
@@ -137816,6 +138033,41 @@ S2.define('jquery.select2',[
           }
     },
 
+    /**
+     * ResearchSpace: the box of the hovered annotations' shapes and the box of the viewer, in client
+     * coordinates, for AnnotationTooltip.showViewer to place the popup next to the annotation.
+     */
+    annotationTooltipBoxes: function(shapes) {
+      var union = null;
+      for (var i = 0; i < shapes.length; i++) {
+        var bounds = shapes[i] && shapes[i].bounds;
+        if (!bounds) { continue; }
+        union = union ? {
+          left: Math.min(union.left, bounds.x), top: Math.min(union.top, bounds.y),
+          right: Math.max(union.right, bounds.x + bounds.width), bottom: Math.max(union.bottom, bounds.y + bounds.height)
+        } : { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height };
+      }
+      if (!union || !this.osdViewer || !this.osdViewer.viewport || !this.osdViewer.element) {
+        return null;
+      }
+      if (this.horizontallyFlipped) {
+        var miradorWindow = this.state.getWindowObjectById(this.windowId);
+        var width = miradorWindow.canvases[miradorWindow.canvasID].getBounds().width;
+        union = { left: width - union.right, top: union.top, right: width - union.left, bottom: union.bottom };
+      }
+      var viewport = this.osdViewer.viewport;
+      var topLeft = viewport.pixelFromPoint(viewport.imageToViewportCoordinates(union.left, union.top), true);
+      var bottomRight = viewport.pixelFromPoint(viewport.imageToViewportCoordinates(union.right, union.bottom), true);
+      var viewer = this.osdViewer.element.getBoundingClientRect();
+      return {
+        annotation: {
+          left: viewer.left + topLeft.x, top: viewer.top + topLeft.y,
+          right: viewer.left + bottomRight.x, bottom: viewer.top + bottomRight.y
+        },
+        viewer: { left: viewer.left, top: viewer.top, right: viewer.right, bottom: viewer.bottom }
+      };
+    },
+
     showTooltipsFromMousePosition: function(event, location, absoluteLocation) {
       var _this = this;
       var originWindow = this.state.getWindowObjectById(this.windowId);
@@ -137828,6 +138080,20 @@ S2.define('jquery.select2',[
       };
       var hoverColor = this.state.getStateProperty('drawingToolsSettings').hoverColor;
       var annotations = [];
+      // ResearchSpace: the shapes of the smallest annotation under the pointer (the most specific one,
+      // e.g. a detail within a whole-page annotation), to place the popup next to it
+      var hoveredShapes = [];
+      var hoveredArea = Infinity;
+      var shapesArea = function(shapes) {
+        var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (var s = 0; s < shapes.length; s++) {
+          var b = shapes[s] && shapes[s].bounds;
+          if (!b) { continue; }
+          left = Math.min(left, b.x); top = Math.min(top, b.y);
+          right = Math.max(right, b.x + b.width); bottom = Math.max(bottom, b.y + b.height);
+        }
+        return right > left || bottom > top ? Math.max(right - left, 0) * Math.max(bottom - top, 0) : 0;
+      };
       if (this.horizontallyFlipped) {
         location.x = currentCanvasModel.getBounds().width - location.x;
       }
@@ -137839,6 +138105,11 @@ S2.define('jquery.select2',[
             var hoverWidth = shapeArray[idx].data.strokeWidth / this.svgOverlay.paperScope.view.zoom;
             if (shapeArray[idx].hitTest(location, hitOptions)) {
               annotations.push(shapeArray[idx].data.annotation);
+              var area = shapesArea(shapeArray);
+              if (area < hoveredArea) {
+                hoveredArea = area;
+                hoveredShapes = shapeArray;
+              }
               if(shapeTool.onHover){
                 for(var k=0;k<shapeArray.length;k++){
                   shapeTool.onHover(true,shapeArray[k],hoverWidth,hoverColor);
@@ -137861,6 +138132,8 @@ S2.define('jquery.select2',[
       _this.annoTooltip.showViewer({
         annotations: annotations,
         triggerEvent: event,
+        position: absoluteLocation,
+        boxes: _this.annotationTooltipBoxes(hoveredShapes),
         shouldDisplayTooltip: function(api) {
           //track whether the cursor is within the tooltip (with the specified tolerance) and disables show/hide/update functionality.
           if (api.elements.tooltip) {
@@ -143441,10 +143714,12 @@ $.SimpleASEndpoint = function (options) {
       var annotationProperties = this.canvasControls.annotations;
 
       if (annotationProperties.annotationLayer && this.annoEndpointAvailable) {
+        // the current mode first: it marks its option of the list as selected
+        var currentSemanticMode = _this.getCurrentSemanticAnnotationMode();
         this.annotationElement = jQuery(this.annotationTemplate({
           tools : _this.availableAnnotationTools,
           semanticModes: _this.getSemanticAnnotationModes(),
-          currentSemanticMode: _this.getCurrentSemanticAnnotationMode(),
+          currentSemanticMode: currentSemanticMode,
           showSemanticModes: annotationProperties.annotationCreation && _this.getSemanticAnnotationModes().length > 0,
           showEdit : annotationProperties.annotationCreation,
           showStrokeStyle: showStrokeStyle,
@@ -143476,7 +143751,6 @@ $.SimpleASEndpoint = function (options) {
         this.manipulationElement.hide();
       }
 
-      this.ensureSemanticModeStyles();
       this.bindEvents();
     },
 
@@ -143536,13 +143810,22 @@ $.SimpleASEndpoint = function (options) {
       }
 
       if (modes.length > 0) {
+        // a new window (or a viewer rendered again) starts with the mode chosen last, when there is one
+        var initialId = this.state.getStateProperty('initialAnnotationModeId');
+        var initial = modes[0];
+        jQuery.each(modes, function(_, mode) {
+          if (mode.id === initialId) {
+            initial = mode;
+            return false;
+          }
+        });
         this.currentSemanticAnnotationMode = {
-          id: modes[0].id,
-          label: modes[0].label,
-          displayLabel: modes[0].displayLabel,
-          iri: modes[0].iri || null,
-          p2TypeIri: modes[0].p2TypeIri || null,
-          iconClass: modes[0].iconClass || null
+          id: initial.id,
+          label: initial.label,
+          displayLabel: initial.displayLabel,
+          iri: initial.iri || null,
+          p2TypeIri: initial.p2TypeIri || null,
+          iconClass: initial.iconClass || null
         };
         return this.currentSemanticAnnotationMode;
       }
@@ -143576,29 +143859,6 @@ $.SimpleASEndpoint = function (options) {
     },
 
 
-    ensureSemanticModeStyles: function() {
-      if (jQuery('#mirador-semantic-mode-styles').length) {
-        return;
-      }
-
-      jQuery('head').append([
-        '<style id="mirador-semantic-mode-styles">',
-        '.mirador-semantic-mode-selector{position:relative;display:inline-block;min-width:220px;vertical-align:middle;}',
-        '.mirador-semantic-mode-selector .semantic-mode-trigger{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;height:26px;padding:0 12px;background:#fff;border:1px solid #cfd5dc;border-radius:4px;color:#4b4f57;cursor:pointer;text-align:left;box-sizing:border-box;padding-top: 2.5px;padding-right: 10px;padding-bottom:2.5px;}',
-        '.mirador-semantic-mode-selector .mirador-semantic-mode-icon{flex:0 0 auto;font-size:18px;line-height:1;color:#6a6f78;}',
-        '.mirador-semantic-mode-selector .semantic-mode-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-        '.mirador-semantic-mode-selector .dropdown-icon{flex:0 0 auto;color:#6a6f78;}',
-        '.mirador-semantic-mode-selector .semantic-mode-list{display:none;position:absolute;top:calc(100% + 6px);left:0;min-width:100%;max-width:420px;background:#fff;border:1px solid #cfd5dc;border-radius:4px;box-shadow:0 6px 12px rgba(0,0,0,0.12);z-index:1000;padding:6px 0;box-sizing:border-box;}',
-        '.mirador-semantic-mode-selector.is-open .semantic-mode-list{display:block;}',
-        '.mirador-semantic-mode-selector .semantic-mode-list li {list-style: none;padding: 10px 14px 10px 16px;position: relative;color: #4b4f57;cursor: pointer;border-left: 4px solid transparent;}',
-        '.mirador-semantic-mode-selector .semantic-mode-list li:hover {background: #f5f7fa;}',
-		'.mirador-semantic-mode-selector .semantic-mode-list li.selected {background: #eef3f8;font-weight: 600;border-left-color: #4b6ea8;padding-left: 12px;}',
-		'.mirador-semantic-mode-selector .semantic-mode-list li.selected::before {content: none;}',
-		'.mirador-semantic-mode-selector .semantic-mode-item-label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-        '.mirador-semantic-mode-selector button{font:inherit;}',
-        '</style>'
-      ].join(''));
-    },
 
     setQtips: function(element) {
       var _this = this;
@@ -143841,9 +144101,11 @@ $.SimpleASEndpoint = function (options) {
                                    '<i class="fa fa-mouse-pointer"></i>',
                                    '</a>',
                                    '{{#if showSemanticModes}}',
-                                   '<div class="hud-control hud-dropdown mirador-semantic-mode-selector" aria-label="Semantic annotation mode" title="Semantic annotation mode">',
+                                   // not a .hud-dropdown: the annotation state machine disables those in pointer mode,
+                                   // and the mode can be chosen before a drawing tool
+                                   '<div class="hud-control mirador-semantic-mode-selector" aria-label="Semantic annotation mode" title="Semantic annotation mode">',
                                    '<button type="button" class="semantic-mode-trigger" title="{{currentSemanticMode.displayLabel}}">',
-                                   '<i class="material-icons mirador-semantic-mode-icon" style="font-size:12px;">create</i>',
+                                   '<i class="material-icons mirador-semantic-mode-icon">create</i>',
                                    '<span class="semantic-mode-label">{{currentSemanticMode.displayLabel}}</span>',
                                    '<i class="fa fa-caret-down dropdown-icon"></i>',
                                    '</button>',
@@ -148886,6 +149148,8 @@ $.SearchWithinResults.prototype = {
   };
 
   proto.syncAnnotationTextLabels = function() {
+    // OSD handlers can still fire while the viewer closes, after the tool is destroyed
+    if (this._annotationTextLabelsDestroyed) { return; }
     if (!this.shouldShowAnnotationTextLabels()) {
       this.clearAnnotationTextLabels();
       return;
@@ -148921,7 +149185,15 @@ $.SearchWithinResults.prototype = {
       _this.syncAnnotationTextLabels();
     };
 
+    // the annotation popup stays where it was shown: hide it as soon as the view starts moving
+    // (Mirador hides it only once the zoom or pan is over)
+    this._hideAnnotationTooltipBound = function() {
+      if (_this._annotationTextLabelsDestroyed || !_this.annoTooltip || _this.annoTooltip.inEditOrCreateMode) { return; }
+      _this.annoTooltip.hideViewerNow();
+    };
+
     if (this.osdViewer && typeof this.osdViewer.addHandler === 'function') {
+      this.osdViewer.addHandler('animation-start', this._hideAnnotationTooltipBound);
       this.osdViewer.addHandler('zoom', this._updateAnnotationTextLabelsBound);
       this.osdViewer.addHandler('pan', this._updateAnnotationTextLabelsBound);
       this.osdViewer.addHandler('resize', this._updateAnnotationTextLabelsBound);
@@ -148930,9 +149202,36 @@ $.SearchWithinResults.prototype = {
     }
   };
 
+  /**
+   * render() rebuilds every shape, visible: hide again the annotations the page hid
+   * (state property isAnnotationHidden), so that switching tools, saving or reloading the list
+   * keeps them hidden.
+   */
+  proto.applyHiddenAnnotations = function() {
+    var isHidden = getStatePropertySafe(this, 'isAnnotationHidden', null);
+    if (typeof isHidden !== 'function' || !this.annotationsToShapesMap) { return; }
+
+    var changed = false;
+    for (var annotationId in this.annotationsToShapesMap) {
+      if (!this.annotationsToShapesMap.hasOwnProperty(annotationId) || !isHidden(annotationId)) { continue; }
+      var shapeArray = this.annotationsToShapesMap[annotationId] || [];
+      for (var i = 0; i < shapeArray.length; i++) {
+        if (shapeArray[i]) {
+          shapeArray[i].visible = false;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed && this.svgOverlay && this.svgOverlay.paperScope && this.svgOverlay.paperScope.view) {
+      this.svgOverlay.paperScope.view.draw();
+    }
+  };
+
   var originalRender = proto.render;
   proto.render = function() {
     originalRender.apply(this, arguments);
+    this.applyHiddenAnnotations();
     this.renderAnnotationTextLabels();
   };
 
@@ -148978,6 +149277,17 @@ $.SearchWithinResults.prototype = {
   var originalDestroy = proto.destroy;
   if (typeof originalDestroy === 'function') {
     proto.destroy = function() {
+      this._annotationTextLabelsDestroyed = true;
+      if (this._updateAnnotationTextLabelsBound && this.osdViewer && typeof this.osdViewer.removeHandler === 'function') {
+        var handler = this._updateAnnotationTextLabelsBound;
+        var osdViewer = this.osdViewer;
+        jQuery.each(['zoom', 'pan', 'resize', 'animation', 'open'], function(_, eventName) {
+          osdViewer.removeHandler(eventName, handler);
+        });
+        if (this._hideAnnotationTooltipBound) {
+          osdViewer.removeHandler('animation-start', this._hideAnnotationTooltipBound);
+        }
+      }
       this.removeAnnotationTextLabels();
       return originalDestroy.apply(this, arguments);
     };

@@ -18,7 +18,10 @@
 
 import * as Kefir from 'kefir';
 
+import * as React from 'react';
+
 import { Rdf } from 'platform/api/rdf';
+import { addNotification } from 'platform/components/ui/notification';
 
 import { LdpRegionService, OARegionAnnotation } from './LDPImageRegionService';
 
@@ -34,6 +37,20 @@ export interface AnnotationEndpoint {
 }
 
 export type ImagesInfoByIri = Map<string, ImageOrRegionInfo>;
+
+/** Tells the user which resources represented by a relabelled region were renamed with it. */
+function notifyRenamed(labels: string[]) {
+  addNotification({
+    level: 'info',
+    title: labels.length === 1 ? 'Connected resource renamed' : `${labels.length} connected resources renamed`,
+    children: React.createElement(
+      'div',
+      {},
+      React.createElement('p', {}, 'The image region was renamed, and so were the resources it represents:'),
+      React.createElement('ul', {}, labels.map((label) => React.createElement('li', { key: label }, label)))
+    ),
+  });
+}
 
 export class LdpAnnotationEndpoint implements AnnotationEndpoint {
   private readonly imagesInfo: ImagesInfoByIri;
@@ -62,7 +79,7 @@ export class LdpAnnotationEndpoint implements AnnotationEndpoint {
 
   update(annotation: OARegionAnnotation) {
     const id = Rdf.iri(annotation['@id']);
-    return LdpRegionService.updateRegion(id, { annotation });
+    return LdpRegionService.updateRegion(id, { annotation }, notifyRenamed);
   }
 
   remove(annotation: OARegionAnnotation) {

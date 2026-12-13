@@ -148,26 +148,21 @@ const defaultAnnotationViewerTemplate = globalHandlebars.compile(
               </semantic-link>
             </mp-template-item>
           {{/if}}
+          <!-- Mirador binds a.edit (the label in its editor) and a.delete (with a confirmation) -->
+          <div style="flex: 0 0 auto; white-space: nowrap;">
+            {{#if showUpdate}}
+              <a href="#edit" class="edit" title="Edit"><i class="material-symbols-rounded">edit</i></a>
+            {{/if}}
+            {{#if showDelete}}
+              <a href="#delete" class="delete" title="Delete"><i class="material-symbols-rounded">delete</i></a>
+            {{/if}}
+          </div>
         </div>
       </div>
     {{/each}}
   </div>
   `
  );
-
-/*  Mirador Buttons in annotation popup */
-`<div>
-{{#if showUpdate}}
-  <a href="#edit" class="edit">
-    <rs-icon icon-type="rounded" icon-name="edit" symbol="true"></rs-icon>
-  </a>
-{{/if}}
-{{#if showDelete}}
-  <a href="#delete" class="delete">
-  <rs-icon icon-type="rounded" icon-name="delete" symbol="true"></rs-icon>
-  </a>
-{{/if}}
-</div>`
 
 Mirador.AnnotationTooltip.prototype.viewerTemplate = defaultAnnotationViewerTemplate;
 Mirador.AnnotationTooltip.prototype.editorTemplate = globalHandlebars.compile(
@@ -335,7 +330,12 @@ export function removeMirador(mirador: Mirador.Instance, element: HTMLElement) {
 
     clearAllSubscriptions(mirador.eventEmitter);
 
+    const jQuery = (window as any).jQuery;
     for(const w of mirador.viewer.workspace.windows) {
+      // the semantic mode selector of the window closes its list on any click in the page
+      if (jQuery) {
+        jQuery(document).off('click.miradorSemanticMode.' + w.id);
+      }
       w.destroy();
     }
   }

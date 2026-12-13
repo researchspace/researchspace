@@ -35,7 +35,10 @@ export interface RegionTarget {
   regionIri: string;
 }
 
-export interface RegionVisibilityChangedPayload extends RegionTarget {
+export interface RegionVisibilityChangedPayload {
+  /** the image, when the page or the viewer knows it */
+  imageIri?: string;
+  regionIri: string;
   resourceIri?: string;
   visible: boolean;
 }
@@ -44,20 +47,21 @@ export interface ImageRegionEditorEventData {
   // trigger
   'IIIFViewer.ManifestUpdated': {resources?: IiifManifestResource[]}
 
-  'IIIFViewer.RegionCreated': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string}
+  'IIIFViewer.RegionCreated': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string, regions?: IiifManifestResource['regions']}
 
-  'IIIFViewer.RegionRemoved': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string}
+  'IIIFViewer.RegionRemoved': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string, regions?: IiifManifestResource['regions']}
 
-  'IIIFViewer.RegionUpdated': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string}
+  'IIIFViewer.RegionUpdated': {resourceIri: string, imageIri: string, regionIri: string, regionLabel: string, regions?: IiifManifestResource['regions']}
 
   'IIIFViewer.RegionVisibilityChanged': RegionVisibilityChangedPayload
 
   // listen
   'IIIFViewer.ZoomToRegion': RegionTarget
   'IIIFViewer.HighlightRegion': {regionIri: string}
-  'IIIFViewer.ShowRegion': RegionTarget
-  'IIIFViewer.HideRegion': RegionTarget
-  'IIIFViewer.ToggleRegion': RegionTarget
+  // imageIri optional: visibility is kept per region
+  'IIIFViewer.ShowRegion': { imageIri?: string, regionIri: string }
+  'IIIFViewer.HideRegion': { imageIri?: string, regionIri: string }
+  'IIIFViewer.ToggleRegion': { imageIri?: string, regionIri: string }
   'IIIFViewer.ToggleRegions': {regionIris: string[]}
 
   // TODO, implement RemoveRegion

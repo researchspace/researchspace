@@ -28,6 +28,10 @@ import { Spinner } from 'platform/components/ui/spinner';
 import { Component } from 'platform/api/components';
 
 import * as ImageApi from '../../data/iiif/ImageAPI';
+import { computeDisplayedRegionWithMargin } from './RegionFraming';
+
+// used by the image region editor too
+export { computeDisplayedRegionWithMargin };
 import {
   queryIIIFImageOrRegion, ImageOrRegionInfo, ExplicitRegion,
 } from '../../data/iiif/ImageAnnotationService';
@@ -79,8 +83,13 @@ type ThumbnailRequest = {
   region?: ExplicitRegion
 };
 
-const REGION_OVERLAY_MARGIN_FRACTION = 2.25;
-const REGION_OVERLAY_STROKE_WIDTH = '5%';
+// the region is shown with a margin of its own size on each side (it takes about a third of the
+// thumbnail), and at least a tenth of the image's shorter side, so that a point or a small region
+// still shows what is around it
+const REGION_OVERLAY_MARGIN_FRACTION = 1;
+const REGION_OVERLAY_MIN_MARGIN_FRACTION = 0.1;
+// screen pixels, whatever the size of the thumbnail and of the region (non-scaling stroke)
+const REGION_OVERLAY_STROKE_WIDTH = '2';
 
 /**
  * Displays thumbnail of rs:EX_Digital_Image or rs:EX_Digital_Image_Region.
@@ -144,7 +153,9 @@ class ImageThumbnailComponent extends Component<Props, State> {
       };
       const requestedRegion =
         info.isRegion && info.boundingBox
-          ? computeDisplayedRegionWithMargin(info.boundingBox, bounds, REGION_OVERLAY_MARGIN_FRACTION)
+          ? computeDisplayedRegionWithMargin(
+              info.boundingBox, bounds, REGION_OVERLAY_MARGIN_FRACTION, REGION_OVERLAY_MIN_MARGIN_FRACTION
+            )
           : undefined;
       requestParams.region = requestedRegion;
       if (width || height) {
@@ -282,25 +293,12 @@ class ImageThumbnailComponent extends Component<Props, State> {
   }
 }
 
-export function computeDisplayedRegionWithMargin(
-  regionBounds: Rectangle,
-  imageSize: ImageApi.ImageBounds,
-  marginPercent: number
-) {
-  const margin = Math.max(regionBounds.width * marginPercent, regionBounds.height * marginPercent);
-  // clamp region with margin by (0,0) and image size
-  return new ImageApi.Region.Absolute(
-    Math.max(regionBounds.x - margin, 0),
-    Math.max(regionBounds.y - margin, 0),
-    Math.min(regionBounds.width + margin * 2, imageSize.width),
-    Math.min(regionBounds.height + margin * 2, imageSize.height)
-  );
-}
-
 function overrideOverlayStrokeWidth(overlay: SVGElement, newWidth: string) {
   const paths = overlay.querySelectorAll('path');
   for (let i = 0; i < paths.length; i++) {
     paths[i].setAttribute('stroke-width', newWidth);
+    // the width in screen pixels, not in image pixels scaled down with the thumbnail
+    paths[i].setAttribute('vector-effect', 'non-scaling-stroke');
   }
 }
 

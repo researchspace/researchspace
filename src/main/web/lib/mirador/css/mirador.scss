@@ -6126,3 +6126,120 @@ span.ellipse.clickable {
 .mirador .researchspace-mirador.mirador-container .mirador-viewer .dropdown { /* the element was ul.dropdown.semantic-mode-list */
   opacity: 0.99;
 }
+/* ResearchSpace: semantic annotation mode selector of the annotation tools (ContextControls).
+   Scoped like the platform's Mirador dropdowns (_mirador.scss) and Mirador's ul.dropdown (a fixed
+   160px width), which would otherwise win over these rules. */
+.mirador .researchspace-mirador.mirador-container .mirador-viewer .mirador-semantic-mode-selector {
+  position: relative;
+  display: inline-block;
+  min-width: 150px;
+  vertical-align: middle;
+
+  /* as tall as the line type and colour pickers next to it: 11px + 2 x 4px padding + 2 x 1px border */
+  .semantic-mode-trigger {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    height: 21px;
+    padding: 0 8px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 19px;
+    background: #fff;
+    border: 1px solid #cfd5dc;
+    border-radius: 4px;
+    color: #4b4f57;
+    cursor: pointer;
+    text-align: left;
+    box-sizing: border-box;
+  }
+
+  .mirador-semantic-mode-icon {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1;
+    color: #6a6f78;
+  }
+
+  /* the chosen mode in full, up to a width the toolbar can take */
+  .semantic-mode-label {
+    flex: 1 1 auto;
+    max-width: 320px;
+    /* room for the descenders (g, p, y): overflow is hidden for long names */
+    line-height: 19px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dropdown-icon {
+    flex: 0 0 auto;
+    color: #6a6f78;
+  }
+
+  /* as wide as its longest option, within limits */
+  .semantic-mode-list {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    width: max-content;
+    min-width: 100%;
+    max-width: 420px;
+    margin: 0;
+    padding: 4px 0;
+    background: #fff;
+    border: 1px solid #cfd5dc;
+    border-radius: 4px;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+    box-sizing: border-box;
+    text-align: left;
+  }
+
+  &.is-open .semantic-mode-list {
+    display: block;
+  }
+
+  .semantic-mode-list > li,
+  .semantic-mode-list > li:hover {
+    /* an option's icon (iconClass) and label on one line */
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    width: auto;
+    margin: 0;
+    padding: 7px 12px 7px 10px;
+    font-size: 13px;
+    font-weight: normal;
+    line-height: 1.4;
+    /* every option fully readable: a label longer than the list wraps */
+    white-space: normal;
+    color: #4b4f57;
+    background: #fff;
+    border-left: 4px solid transparent;
+    cursor: pointer;
+  }
+
+  .semantic-mode-list > li:hover {
+    background: #f5f7fa;
+  }
+
+  .semantic-mode-list > li.selected {
+    background: #eef3f8;
+    font-weight: 600;
+    border-left-color: #4b6ea8;
+  }
+
+  .semantic-mode-item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    font: inherit;
+  }
+}

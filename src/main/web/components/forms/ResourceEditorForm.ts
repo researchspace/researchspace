@@ -437,6 +437,11 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
             if (!this.unmounted) {
               this.setState({ model: finalModel, submitting: false });
             }
+            trigger({
+              eventType: FormEvents.FormResourcePersisted,
+              source: this.props.id || 'semantic-form',
+              data: { iri: finalModel.subject.value },
+            });
             const isNewSubject =
               !this.initialState.model || CompositeValue.isPlaceholder(this.initialState.model.subject);
             performFormPostAction({

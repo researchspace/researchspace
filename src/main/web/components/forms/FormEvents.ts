@@ -59,6 +59,12 @@ export interface FormEventData {
    * Triggers save action on the current form
    */
   'Form.Save': { }
+
+  /**
+   * Fired by a form once its data is saved, whatever its post-action. Inputs use it for work that
+   * must wait until the saved data no longer needs what they replace (see FileInput).
+   */
+  'Form.ResourcePersisted': { iri: string };
 }
 const event: EventMaker<FormEventData> = EventMaker;
 
@@ -70,3 +76,4 @@ export const FormDryRunResults = event('Form.DryRunResults');
 
 export const FormRemoveResource = event('Form.RemoveResource');
 export const FormSave = event('Form.Save');
+export const FormResourcePersisted = event('Form.ResourcePersisted');

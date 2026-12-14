@@ -522,7 +522,7 @@
                                   <div style="flex: 1; padding: 18px 2px;" class="tree-tableView">
                                       {{#if node}}
                                           {{#bind propositionalObject=node }}
-                                            <semantic-tree query='SELECT DISTINCT ?node ?parent WHERE {
+                                            <semantic-tree query='SELECT DISTINCT ?node ?parent ?position WHERE {
                                                                     BIND(<{{node}}> as ?propositionalObject)
                                                                     
                                                                     { ?propositionalObject crm:P148_has_component ?node . }
@@ -532,8 +532,10 @@
                                                                     ?node crm:P148i_is_component_of ?parent .
               
                                                                     FILTER(ISIRI(?node))
+                                                                    # Items of a manifest keep the order of its canvases.
+                                                                    OPTIONAL { ?node rs:PX_sequence_position ?position . }
                                                                 }
-                                                                ORDER BY (?node)' 
+                                                                ORDER BY ?position ?node' 
               
                                                             tuple-template='{{> nodeTemplate}}'>
                                                             
@@ -1252,7 +1254,7 @@
         [[#*inline "imageUploadSection"]]
             <div class="FileUploader-container page__section-container formFileUpload-container">
                 {{#if node}}
-                    <semantic-query query='SELECT ?image ?file ?fileName ?fileMediaType WHERE {
+                    <semantic-query query='SELECT ?image ?file ?fileName ?fileMediaType ?downloadName WHERE {
                                                 BIND(<{{node}}> as ?image )
                                                 ?image a rs:EX_Digital_Image .
                                               
@@ -1260,8 +1262,9 @@
                                                 ?digitizationProcess a crmdig:D2_Digitization_Process .    
                                                 ?digitizationProcess crmdig:L11_had_output ?file .   
                                                 ?file rs:PX_has_file_name ?fileName .
-                                                ?file rs:PX_has_media_type ?fileMediaType .
-                                            
+                                                OPTIONAL { ?file rs:PX_has_media_type ?fileMediaType . }
+                                                # An item of a manifest image names its canvas after # in the manifest file name: download the manifest.
+                                                BIND(IF(CONTAINS(?fileName, "#"), STRBEFORE(?fileName, "#"), ?fileName) AS ?downloadName)
                                             } LIMIT 1'
 
                                     template='{{> template}}'
@@ -1301,7 +1304,7 @@
                                             </button>
                                         </mp-event-trigger>
 
-                                        <mp-file-download post-action="" download-url="/file?storage=images&fileName={{encodeUriComponent bindings.0.fileName.value}}">
+                                        <mp-file-download post-action="" download-url="/file?storage=images&fileName={{encodeUriComponent bindings.0.downloadName.value}}">
                                             <button class="btn btn-icon" title="Download">
                                                 <rs-icon icon-type="rounded" icon-name="download" symbol="true"></rs-icon>
                                             </button>
@@ -1329,18 +1332,95 @@
                                                 label='Image file'
                                                 render-header="false"
                                                 from-url-or-drop='true'
-                                                from-manifest='true'
-                                                accept-pattern='image/jpg,image/jpeg,image/png,image/tiff,image/gif,application/json' 
+                                                from-manifest-url='true'
+                                                accept-pattern='image/jpg,image/jpeg,image/png,image/tiff,image/gif,application/json,application/ld+json' 
                                                 storage='images'
                                                 temp-storage='tmp'
                                                 name-predicate-iri='http://www.researchspace.org/ontology/PX_has_file_name'
                                                 media-type-predicate-iri='http://www.researchspace.org/ontology/PX_has_media_type'
                                                 resource-query='PREFIX rs: <http://www.researchspace.org/ontology/>
+                                                                PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+                                                                PREFIX crmdig: <http://www.cidoc-crm.org/extensions/crmdig/>
                                                                 CONSTRUCT {
                                                                     ?__resourceIri__ a rs:EX_File.
                                                                     ?__resourceIri__ rs:PX_has_file_name ?__fileName__.
-                                                                    ?__resourceIri__ rs:PX_has_media_type ?__mediaType__.                                                	
-                                                                } WHERE {}'
+                                                                    ?__resourceIri__ rs:PX_has_media_type ?__mediaType__.
+
+                                                                    # Provenance of a manifest fetched with the Manifest URL option.
+                                                                    ?import a crmdig:D12_Data_Transfer_Event .
+                                                                    ?import crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/import_from_external_source> .
+                                                                    ?import crmdig:L14_transferred ?__sourceUrl__ .
+                                                                    ?__sourceUrl__ crmdig:L14i_was_transferred_by ?import .
+                                                                    ?__sourceUrl__ a crmdig:D1_Digital_Object .
+                                                                    ?__sourceUrl__ crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/digital_object_type/web_link> .
+                                                                    ?import crmdig:L11_had_output ?__resourceIri__ .
+                                                                    ?__resourceIri__ crmdig:L11i_was_output_of ?import .
+
+                                                                    # Rights (licence IRI) of an uploaded manifest, as in the Right tab.
+                                                                    ?__subject__ crm:P104_is_subject_to ?right .
+                                                                    ?right crm:P104i_applies_to ?__subject__ .
+                                                                    ?right a crm:E30_Right .
+                                                                    ?right crm:P2_has_type ?__rights__ .
+                                                                    ?right crm:P1_is_identified_by ?rightName .
+                                                                    ?rightName a crm:E41_Appellation .
+                                                                    ?rightName crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                                                    ?rightName crm:P190_has_symbolic_content ?rightLabel .
+
+                                                                    # Credit line (required statement or attribution) of an uploaded manifest.
+                                                                    ?__subject__ crm:P67i_is_referred_to_by ?credit .
+                                                                    ?credit crm:P67_refers_to ?__subject__ .
+                                                                    ?credit a crm:E33_Linguistic_Object .
+                                                                    ?credit crm:P2_has_type <http://vocab.getty.edu/aat/300026687> .
+                                                                    ?credit crm:P190_has_symbolic_content ?__creditLine__ .
+
+                                                                    # Items of a manifest with more than one canvas: a record per canvas, in the order the manifest
+                                                                    # lists them, as structural parts of this image. A record is named from the canvas id (or, when the
+                                                                    # canvas has no unique id, from its position) and carries its position as a number; the canvas label
+                                                                    # is only its name. A canvas with an image also gets the image file (<manifest>.json#<canvas ref>),
+                                                                    # so it can be opened and annotated; a blank or missing canvas gets a record without one.
+                                                                    ?__subject__ crm:P148_has_component ?item .
+                                                                    ?item crm:P148i_is_component_of ?__subject__ .
+                                                                    ?item a rs:EX_Digital_Image .
+                                                                    ?item rs:PX_sequence_position ?__canvasPosition__ .
+                                                                    ?item crm:P2_has_type ?nonPaged .
+                                                                    ?item crm:P1_is_identified_by ?itemName .
+                                                                    ?itemName a crm:E41_Appellation .
+                                                                    ?itemName crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                                                    ?itemName crm:P190_has_symbolic_content ?itemTitle .
+                                                                    ?item crm:P1_is_identified_by ?canvasIdentifier .
+                                                                    ?canvasIdentifier a crm:E42_Identifier .
+                                                                    ?canvasIdentifier crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/identifier/iiif_canvas_id> .
+                                                                    ?canvasIdentifier crm:P190_has_symbolic_content ?__canvasId__ .
+                                                                    ?item crmdig:L60i_is_documented_by ?itemDigitization .
+                                                                    ?itemDigitization crmdig:L60_documented ?item .
+                                                                    ?itemDigitization a crmdig:D2_Digitization_Process .
+                                                                    ?itemDigitization crmdig:L11_had_output ?itemImage .
+                                                                    ?itemImage crmdig:L11i_was_output_of ?itemDigitization .
+                                                                    ?itemImage a crmdig:D1_Digital_Object .
+                                                                    ?itemImage rs:PX_has_file_name ?itemImageId .
+                                                                    # The same media type as the manifest file the item image comes from; views of an image
+                                                                    # (form, preview, card, actions) look for it.
+                                                                    ?itemImage rs:PX_has_media_type ?__mediaType__ .
+                                                                } WHERE {
+                                                                    # The ?__ variables other than ?__resourceIri__, ?__fileName__ and ?__mediaType__ are bound
+                                                                    # only for an uploaded manifest; patterns using an unbound one produce nothing.
+                                                                    BIND(IF(isIRI(?__sourceUrl__), IRI(CONCAT(STR(?__resourceIri__), "/import")), ?unbound) AS ?import)
+                                                                    BIND(IF(isIRI(?__rights__), IRI(CONCAT(STR(?__subject__), "/right")), ?unbound) AS ?right)
+                                                                    BIND(IRI(CONCAT(STR(?right), "/name")) AS ?rightName)
+                                                                    BIND(STR(?__rights__) AS ?rightLabel)
+                                                                    BIND(IF(isLiteral(?__creditLine__), IRI(CONCAT(STR(?__subject__), "/credit_line")), ?unbound) AS ?credit)
+                                                                    # The IRI of an item: from a hash of the canvas id, else from its position.
+                                                                    BIND(IF(?__canvasCount__ > 1, COALESCE(
+                                                                        IRI(CONCAT(STR(?__subject__), "/canvas/", SHA1(?__canvasId__))),
+                                                                        IRI(CONCAT(STR(?__subject__), "/item/", STR(?__canvasPosition__)))), ?unbound) AS ?item)
+                                                                    BIND(IRI(CONCAT(STR(?item), "/name")) AS ?itemName)
+                                                                    BIND(COALESCE(?__canvasLabel__, CONCAT("Item ", STR(?__canvasPosition__))) AS ?itemTitle)
+                                                                    BIND(IF(isLiteral(?__canvasId__), IRI(CONCAT(STR(?item), "/canvas_id")), ?unbound) AS ?canvasIdentifier)
+                                                                    BIND(IF(?__canvasNonPaged__, <http://www.researchspace.org/resource/system/vocab/resource_type/non_paged_canvas>, ?unbound) AS ?nonPaged)
+                                                                    BIND(IF(?__canvasHasImage__, IRI(CONCAT(STR(?item), "/digitization_process")), ?unbound) AS ?itemDigitization)
+                                                                    BIND(IF(isIRI(?itemDigitization), IRI(CONCAT(STR(?item), "/file")), ?unbound) AS ?itemImage)
+                                                                    BIND(CONCAT(?__fileName__, "#", ?__canvasRef__) AS ?itemImageId)
+                                                                }'
                                                 generate-iri-query='SELECT ?resourceIri {
                                                                         BIND(IRI(CONCAT(STR(Default:), "EX_File/", ?__fileName__)) AS ?resourceIri) .
                                                                     }'

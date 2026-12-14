@@ -246,15 +246,19 @@ export class FileManager {
       
       return this.getFileResourceGraph(resourceIri)
         .flatMap((graph) => {
+          // The graph can describe other resources too (e.g. the items of a manifest file, each
+          // with a file name and media type of its own): read those of the file itself, falling
+          // back to any for graphs that name the file differently.
           const triples = graph.triples;
+          const valueOf = (predicate: string) => {
+            const own = triples.find((t) => t.p.value === predicate && t.s.value === resourceIri.value);
+            const any = own || triples.find((t) => t.p.value === predicate);
+            return any ? any.o.value : undefined;
+          };
           const resource: FileResource = {
             iri: resourceIri,
-            fileName: triples.find((tripple) => {
-              return tripple.p.value === namePredicateIri;
-            }).o.value,
-            mediaType: triples.find((tripple) => {
-              return tripple.p.value === mediaTypePredicateIri;
-            }).o.value,
+            fileName: valueOf(namePredicateIri),
+            mediaType: valueOf(mediaTypePredicateIri),
           };
 
           if (resource.fileName && resource.mediaType) {

@@ -565,7 +565,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       }
       const imageServiceUri = ImageApi.constructServiceRequestUri(iiifServerUrl, iiifImageId);
 
-      return ImageApi.queryImageBounds(iiifServerUrl, iiifImageId, proxyUrl)
+      return ImageApi.queryImageBounds(iiifServerUrl, iiifImageId)
         .flatMap((canvasSize) =>
           Kefir.constant({
             baseIri: imageInfo.isRegion ? imageInfo.imageIRI : Rdf.iri(iri),

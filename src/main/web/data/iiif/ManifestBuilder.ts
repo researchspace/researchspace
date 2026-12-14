@@ -16,152 +16,270 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * The manifest the viewer shows. Whatever the images come from (local files, pages of a stored
+ * external manifest, ...), they are first resolved to canvases (an image service and a size), and
+ * this module writes one manifest for them.
+ *
+ * The model is a list of canvases with layout hints, as in IIIF Presentation 3. Only the final step
+ * writes it as Presentation 2, the only version Mirador 2 reads: that is the only place a
+ * Sequence exists.
+ */
 import * as Kefir from 'kefir';
-import * as _ from 'lodash';
 
-import { Rdf, vocabularies } from 'platform/api/rdf';
-import * as JsonLd from 'platform/api/rdf/formats/JsonLd';
-import { SparqlClient, SparqlUtil } from 'platform/api/sparql';
-import { ConfigHolder } from 'platform/api/services/config-holder';
+import { Rdf } from 'platform/api/rdf';
 import { getLabel, getLabels } from 'platform/api/services/resource-label';
 
-import { OARegionAnnotation } from './LDPImageRegionService';
-
-const MANIFEST_FRAME = require('./ld-resources/manifest-frame.json');
-const IIIF_PRESENTATION_CONTEXT = require('./ld-resources/iiif-context.json');
-
-const { xsd, rdf } = vocabularies;
+import { ImageApiVersion, ComplianceLevel } from './ImageAPI';
+import { ManifestSummary, ViewingDirection, ManifestLayout } from './ManifestSummary';
 
 export interface Manifest {
   __manifestBrand: void;
 }
 
+/** How the canvases are laid out: as facing pages, as one continuous strip, or one at a time. */
+export type ViewerLayout = ManifestLayout;
+
+/** One canvas of the viewer's manifest. */
+export interface ViewerCanvas {
+  /** Canvas id; for an image record, its IRI, which regions are attached to. */
+  id: string;
+  label?: string;
+  /** Image API base URI (without /info.json). */
+  serviceUri: string;
+  /** Full image size in pixels: the coordinate space of regions. */
+  width: number;
+  height: number;
+  /** Image API version of the service. @default 2 */
+  version?: ImageApiVersion;
+  /** Compliance level of the service, when known. @default 1 */
+  level?: ComplianceLevel;
+  /** Outside the page sequence (e.g. a binding or a colour chart): shown on its own in the book view. */
+  nonPaged?: boolean;
+  /** Credit line, licence and link of the manifest this canvas comes from, when the canvases have several. */
+  credit?: { attribution?: string; license?: string; related?: string };
+}
+
+export interface ViewerManifest {
+  /** Base IRI of the manifest; its id is `<id>/manifest.json`. */
+  id: string;
+  label: string;
+  /** In the order to show them. */
+  canvases: ViewerCanvas[];
+  /** The external manifest the canvases come from: its description, credit line, licence and link. */
+  source?: ManifestSummary;
+  /** Where ResearchSpace's stored copy of that manifest can be opened. */
+  storedCopy?: string;
+  layout?: ViewerLayout;
+  viewingDirection?: ViewingDirection;
+  /**
+   * Description, credit line, licence and link to show instead of those of `source`, e.g. for
+   * canvases from several manifests.
+   */
+  description?: ManifestDescription;
+  /** Label/value pairs for the info panel; values are HTML, so text in them must be escaped. */
+  metadata?: Array<{ label: string; value: string }>;
+}
+
+/** Writes the viewer's manifest as IIIF Presentation 2. */
+export function composeManifest({
+  id, label, canvases, source, storedCopy, layout, viewingDirection, description, metadata,
+}: ViewerManifest): Manifest {
+  const sequence: any = {
+    '@id': `${id}/sequence`,
+    '@type': 'sc:Sequence',
+    canvases: canvases.map((canvas) => composeCanvas(canvas, layout === 'paged')),
+  };
+  const manifest: any = {
+    '@context': 'http://iiif.io/api/presentation/2/context.json',
+    '@id': `${id}/manifest.json`,
+    '@type': 'sc:Manifest',
+    label,
+    ...(description || describeManifest(label, source)),
+  };
+  if (metadata && metadata.length) {
+    manifest.metadata = metadata;
+  }
+  // The manifest itself is made here and served nowhere; its @id only identifies it in the viewer.
+  if (storedCopy) {
+    manifest.seeAlso = { '@id': storedCopy, format: 'application/ld+json', label: 'Stored copy of the IIIF manifest' };
+  }
+  if (layout) {
+    manifest.viewingHint = layout;
+    sequence.viewingHint = layout;
+  }
+  if (viewingDirection) {
+    manifest.viewingDirection = viewingDirection;
+    sequence.viewingDirection = viewingDirection;
+  }
+  manifest.sequences = [sequence];
+  return manifest;
+}
+
+/**
+ * Mirador 2 takes whatever follows a "#" in a canvas id for a media fragment (#xywh=...): it looks
+ * canvases up by the id cut at the "#", and reads the fragment of an image's target as a region,
+ * failing on anything else. Canvas ids of external manifests may have one (and the group gives a
+ * repeated canvas one), so the viewer gets them with the "#" percent-encoded.
+ */
+export function viewerCanvasId(id: string): string {
+  return id.replace(/#/g, '%23');
+}
+
+function composeCanvas(canvas: ViewerCanvas, paged: boolean) {
+  const { label, serviceUri, width, height, version, level, nonPaged, credit } = canvas;
+  const id = viewerCanvasId(canvas.id);
+  const full = `${serviceUri}/full/${version === 3 ? 'max' : 'full'}/0/default.jpg`;
+  const declaredLevel = level === undefined ? 1 : level;
+  const service = {
+    '@context': 'http://iiif.io/api/image/2/context.json',
+    '@id': serviceUri,
+    profile: `http://iiif.io/api/image/2/level${declaredLevel}.json`,
+  };
+  return {
+    '@id': id,
+    '@type': 'sc:Canvas',
+    label: label || '',
+    width,
+    height,
+    ...(paged && nonPaged ? { viewingHint: 'non-paged' } : {}),
+    ...(credit && credit.attribution ? { attribution: credit.attribution } : {}),
+    ...(credit && credit.license ? { license: credit.license } : {}),
+    ...(credit && credit.related ? { related: credit.related } : {}),
+    // Mirador asks an image service for thumbnails of any width, which a level 0 service does
+    // not serve; given a thumbnail whose service says level 0, it shows that image as it is.
+    ...(declaredLevel === 0 ? { thumbnail: { '@id': full, service } } : {}),
+    images: [
+      {
+        '@id': `${id}/imageanno/anno-1`,
+        '@type': 'oa:Annotation',
+        motivation: 'sc:painting',
+        on: id,
+        resource: {
+          '@id': full,
+          '@type': 'dctypes:Image',
+          format: 'image/jpeg',
+          width,
+          height,
+          service,
+        },
+      },
+    ],
+  };
+}
+
 export type CreateManifestParams = {
+  /** The resource whose images are shown: the manifest's id and label. */
   baseIri: Rdf.Iri;
+  /** The image record: the canvas id, and its label. */
   imageIri: Rdf.Iri;
   imageServiceUri: string;
-  canvasSize?: { width: number; height: number };
-  embeddedAnnotations?: OARegionAnnotation[];
+  canvasSize: { width: number; height: number };
+  /** Image API version of the service. @default 2 */
+  version?: ImageApiVersion;
+  /** Compliance level of the service, when known. */
+  level?: ComplianceLevel;
+  /** For an image from an external manifest: that manifest's summary. */
+  source?: ManifestSummary;
+  /** For an image from an external manifest: its page there, counted from 1. */
+  page?: number;
+  /** For an image from an external manifest: where ResearchSpace's stored copy can be opened. */
+  storedCopy?: string;
+  /**
+   * Identifies the manifest an image comes from (e.g. the stored file). Images with the same key
+   * are pages of one manifest, laid out as that manifest says.
+   */
+  sourceKey?: string;
 };
 
-export class ManifestBuildingError extends Error {
-  constructor(message: string, public inner?: Error) {
-    super(message);
+/**
+ * The layout of images shown together: the layout and reading direction their manifest declares,
+ * when they are two or more pages of the same manifest; otherwise none (one at a time).
+ */
+export function viewerLayoutOf(
+  params: Array<Pick<CreateManifestParams, 'source' | 'sourceKey'>>
+): { layout?: ViewerLayout; viewingDirection?: ViewingDirection } {
+  if (params.length < 2) {
+    return {};
   }
+  const key = params[0].sourceKey;
+  if (!key || params.some((p) => p.sourceKey !== key)) {
+    return {};
+  }
+  const source = params.map((p) => p.source).find((s) => s !== undefined);
+  if (!source || !source.layout) {
+    return {};
+  }
+  return source.viewingDirection
+    ? { layout: source.layout, viewingDirection: source.viewingDirection }
+    : { layout: source.layout };
 }
 
+/** The viewer's manifest of a resource's images, in the order given, labelled from the database. */
 export function createManifest(params: Array<CreateManifestParams>): Kefir.Property<Manifest> {
-  return findManifestInRepository(params)
-    .mapErrors((err) => new ManifestBuildingError('Failed fetching manifest data', err))
-    .flatMap(processJsonResponse)
-    .toProperty();
-}
-
-function findManifestInRepository(params: Array<CreateManifestParams>) {
-  // 1. prepare sparql construct
-  return constructSparql(params)
-    .flatMap((sparql) => {
-      // 2. execute sparql, get json-ld
-      return SparqlClient.sendSparqlQuery(sparql, 'application/ld+json').map((res) => JSON.parse(res));
-    })
-    .flatMap((manifest) => {
-      if (_.isEmpty(manifest)) {
-        return Kefir.constantError<any>(
-          `No manifests for the image/region ${params.map(({ imageIri }) => imageIri).join(', ')}`
-        );
-      }
-      return Kefir.constant(manifest);
-    });
-}
-
-function processJsonResponse(response: {}): Kefir.Stream<Manifest> {
-  const documentLoader = JsonLd.makeDocumentLoader({
-    overrideContexts: {
-      'http://iiif.io/api/presentation/2/context.json': IIIF_PRESENTATION_CONTEXT,
-    },
-  });
-  return JsonLd.frame(response, MANIFEST_FRAME, { documentLoader })
-    .mapErrors((frameError) => new ManifestBuildingError('Failed to frame JSON-LD', frameError))
-    .flatMap((framed) => {
-      return JsonLd.compact(framed, MANIFEST_FRAME, { documentLoader }).mapErrors(
-        (compactError) => new ManifestBuildingError('Failed to compact JSON-LD', compactError)
-      );
-    });
-}
-
-function constructSparql(params: Array<CreateManifestParams>): Kefir.Property<string> {
+  if (params.length === 0) {
+    return Kefir.constantError<any>(new Error('No images to show'));
+  }
   const baseIri = params[0].baseIri;
-  const sparql = `PREFIX as: <http://www.w3.org/ns/activitystreams#>
-PREFIX cnt: <http://www.w3.org/2011/content#>
-PREFIX dc: <http://purl.org/dc/elements/1.1/>
-PREFIX dcmit: <http://purl.org/dc/dcmitype/>
-PREFIX dcterms: <http://purl.org/dc/terms/>
-PREFIX dctypes: <http://purl.org/dc/dcmitype/>
-PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-PREFIX iiif: <http://iiif.io/api/image/2#>
-PREFIX exif: <http://www.w3.org/2003/12/exif/ns#>
-PREFIX oa: <http://www.w3.org/ns/oa#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX sc: <http://iiif.io/api/presentation/2#>
-PREFIX siocserv: <http://rdfs.org/sioc/services#>
-PREFIX svcs: <http://rdfs.org/sioc/services#>
-PREFIX xml: <http://www.w3.org/XML/1998/namespace>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-PREFIX rs: <http://www.researchspace.org/ontology/>
-
-CONSTRUCT {
-?manifestURI a sc:Manifest ;
-rdfs:label ?displayLabel;
-sc:attributionLabel "Provided by the ..." ;
-sc:hasSequences ?sequenceURI;
-dc:description ?displayLabel;
-dcterms:within ?object.
-
-?service dcterms:conformsTo <http://iiif.io/api/image/2/level1.json> .
-
-?imageResourceURI a dctypes:Image ;
-dc:format "image/jpeg" ;
-svcs:has_service ?service .
-
-?imageannoURI a oa:Annotation ;
-oa:hasBody ?imageResourceURI ;
-oa:hasTarget ?canvasURI ;
-oa:motivatedBy sc:painting .
-
-?sequenceURI a sc:Sequence ;
-sc:hasCanvases ?canvasURI .
-
-?canvasURI a sc:Canvas ;
-rdfs:label ?label ;
-sc:hasImageAnnotations ?imageannoURI .
-
-?canvasURI exif:width ?canvasWidth;
-exif:height ?canvasHeight.
-} WHERE {
-  BIND(STR(${baseIri}) as ?baseStr)
-  BIND(URI(CONCAT(?baseStr, "/manifest.json")) as ?manifestURI)
-  BIND(URI(CONCAT(?baseStr, "/sequence")) as ?sequenceURI)
-  BIND(STR(?imageIri) as ?imageStr)
-  BIND(URI(CONCAT(?imageStr, "")) as ?canvasURI)
-  BIND(URI(CONCAT(?imageStr, "/imageanno/anno-1")) as ?imageannoURI)
-  BIND(URI(CONCAT(?imageStr, "/imgresource")) as ?imageResourceURI)
-}`;
-  const iris = params.map(({ imageIri }) => imageIri);
-  const queryingDisplayLabel = getLabel(baseIri);
-  const queryingImagesLabels = getLabels(iris);
-  return Kefir.zip([queryingDisplayLabel, queryingImagesLabels])
-    .flatMap(([displayLabel, labels]) => {
-      const parameters = params.map((param) => ({
-        displayLabel: Rdf.literal(displayLabel),
-        imageIri: param.imageIri,
-        service: Rdf.iri(param.imageServiceUri),
-        canvasWidth: Rdf.literal(param.canvasSize.width.toString(), xsd.integer),
-        canvasHeight: Rdf.literal(param.canvasSize.height.toString(), xsd.integer),
-        label: Rdf.literal(labels.get(param.imageIri)),
-      }));
-      return SparqlClient.prepareQuery(sparql, parameters);
+  return Kefir.zip<any>([getLabel(baseIri), getLabels(params.map((p) => p.imageIri))])
+    .map(([displayLabel, labels]: [string, Map<Rdf.Iri, string>]) => {
+      // Descriptive values are per manifest; with images from several manifests, the first one's are shown.
+      const described = params.find((p) => p.source !== undefined);
+      const canvases = params.map(
+        ({ imageIri, imageServiceUri, canvasSize, version, level, source: imageSource, page }): ViewerCanvas => {
+          const original = imageSource && page !== undefined ? imageSource.canvases[page - 1] : undefined;
+          return {
+            id: imageIri.value,
+            label: labels.get(imageIri),
+            serviceUri: imageServiceUri,
+            width: canvasSize.width,
+            height: canvasSize.height,
+            version,
+            level,
+            nonPaged: Boolean(original && original.nonPaged),
+          };
+        }
+      );
+      return composeManifest({
+        id: baseIri.value,
+        label: displayLabel,
+        canvases,
+        source: described ? described.source : undefined,
+        storedCopy: described ? described.storedCopy : undefined,
+        ...viewerLayoutOf(params),
+      });
     })
-    .map((query) => SparqlUtil.serializeQuery(query))
     .toProperty();
+}
+
+/** Shown as the attribution of images that do not come from an external manifest. */
+const DEFAULT_ATTRIBUTION = 'Provided by the ...';
+
+export interface ManifestDescription {
+  description: string;
+  attribution?: string;
+  license?: string;
+  related?: string;
+}
+
+/** Attribution, description, licence and link to the original for the manifest shown in the viewer. */
+export function describeManifest(displayLabel: string, source?: ManifestSummary): ManifestDescription {
+  const values: ManifestDescription = { description: (source && source.summary) || displayLabel };
+  const attribution = source ? source.creditLine : DEFAULT_ATTRIBUTION;
+  if (attribution) {
+    values.attribution = attribution;
+  }
+  const license = httpIri(source && source.rights);
+  if (license) {
+    values.license = license;
+  }
+  const related = httpIri(source && source.id);
+  if (related) {
+    values.related = related;
+  }
+  return values;
+}
+
+function httpIri(value: string | undefined): string | undefined {
+  return value && /^https?:\/\/[^\s<>"{}|\\^`]+$/.test(value) ? value : undefined;
 }

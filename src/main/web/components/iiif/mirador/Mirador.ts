@@ -26,6 +26,7 @@ import rso from '../../../data/vocabularies/rso';
 
 import { trigger, BuiltInEvents } from 'platform/api/events';
 import { AdapterAnnotationEndpoint } from './MiradorAnnotationEndpoint';
+import { installImageService3Support } from './ImageService3Support';
 import { researchspaceAnnotationBodyEditor } from './AnnotationBodyEditor';
 
 import 'script-loader!../../../lib/mirador/mirador.js';
@@ -184,6 +185,22 @@ Mirador.AnnotationTooltip.prototype.editorTemplate = globalHandlebars.compile(
 );
 
 /**
+ * The info panel's links. Its "IIIF Manifest" link is the manifest's @id, but the manifests shown
+ * here are made in the browser (see ManifestBuilder) and served nowhere, so that link would lead
+ * nowhere: it is left out. An imported manifest's stored copy is linked as "See also" instead.
+ */
+// MetadataView is not in the Mirador typings.
+const MetadataView = (Mirador as any).MetadataView;
+const miradorMetadataLinks = MetadataView.prototype.getMetadataLinks;
+MetadataView.prototype.getMetadataLinks = function (jsonLd: any) {
+  return miradorMetadataLinks.call(this, jsonLd).filter((link: { identifier: string }) => link.identifier !== 'manifest');
+};
+
+// Mirador.OpenSeadragon is Mirador's wrapper; the OpenSeadragon namespace is the global from mirador.js.
+const OpenSeadragonGlobal = (window as any).OpenSeadragon;
+installImageService3Support(OpenSeadragonGlobal);
+
+/**
  * override OpenSeadragon default settings
  */
 const MiradorOpenSeadragon = Mirador.OpenSeadragon;
@@ -281,12 +298,13 @@ export function scrollToRegion(
       if (imageView) {
         const region = regionOfView(imageView);
         if (region) {
-          const viewportRect = imageView.osd.viewport.imageToViewportRectangle(
-            region.x,
-            region.y,
-            region.width,
-            region.height
-          );
+          // Mirador lays the canvases of a manifest out side by side in one OpenSeadragon world, in
+          // canvas pixels: a region of the current canvas is offset by where that canvas lies.
+          const canvas = (window as any).canvases && (window as any).canvases[window.canvasID];
+          const bounds = canvas && canvas.bounds;
+          const viewportRect = bounds
+            ? new OpenSeadragonGlobal.Rect(bounds.x + region.x, bounds.y + region.y, region.width, region.height)
+            : imageView.osd.viewport.imageToViewportRectangle(region.x, region.y, region.width, region.height);
           imageView.osd.viewport.fitBounds(viewportRect);
           imageView.osd.forceRedraw();
         }

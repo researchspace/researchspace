@@ -28,18 +28,32 @@ import { Spinner } from 'platform/components/ui/spinner';
 import { Component } from 'platform/api/components';
 
 import * as ImageApi from '../../data/iiif/ImageAPI';
+import { resolveImageService, normalizeProxyMap, ProxyMap } from '../../data/iiif/ImageSource';
 import {
   queryIIIFImageOrRegion, ImageOrRegionInfo, ExplicitRegion,
 } from '../../data/iiif/ImageAnnotationService';
 
 export interface Props {
-  imageOrRegion: string;
+  imageOrRegion?: string;
+  /**
+   * Image id (file name on the IIIF server, or a stored manifest file) to show directly, without
+   * looking up image-or-region in the database; e.g. for an image not saved yet.
+   */
+  imageId?: string;
   imageIdPattern: string;
   iiifServerUrl: string;
   width?: number | string;
   height?: number | string;
   preserveImageSize?: boolean;
   format?: string
+
+  /**
+   * External URL prefix -> ResearchSpace proxy prefix (config/proxy.prop), for IIIF servers
+   * without CORS headers, e.g. '{"https://framemark.vam.ac.uk/": "/proxy/vam/"}'.
+   */
+  proxyMap?: ProxyMap | string;
+  /** File storage holding manifests uploaded as image files. @default 'images' */
+  manifestStorage?: string;
 
   style?: React.CSSProperties;
 
@@ -71,12 +85,15 @@ type Rectangle = {
 
 type ThumbnailRequest = {
   iri?: Rdf.Iri;
+  imageId?: string;
   imageIdPattern: string;
   iiifServerUrl: string;
   width: number;
   height: number;
   format?: string | 'auto';
-  region?: ExplicitRegion
+  region?: ExplicitRegion;
+  proxyMap?: ProxyMap;
+  manifestStorage?: string;
 };
 
 const REGION_OVERLAY_MARGIN_FRACTION = 0.05;
@@ -120,37 +137,45 @@ class ImageThumbnailComponent extends Component<Props, State> {
 
   private loadImageOrRegion({
     iri,
+    imageId,
     imageIdPattern,
     iiifServerUrl,
     width,
     height,
     format,
-    region
+    region,
+    proxyMap,
+    manifestStorage,
   }: ThumbnailRequest): Kefir.Stream<LoadedThumbnail> {
     type QueryResult = {
       info: ImageOrRegionInfo;
       bounds: ImageApi.ImageBounds;
+      serviceUri: string;
+      version: ImageApi.ImageApiVersion;
     };
     const repository = Maybe.fromNullable(this.context.semanticContext)
       .map((c) => c.repository)
       .getOrElse('default');
-    const queryResult = queryIIIFImageOrRegion(iri, imageIdPattern, [repository], region).flatMap<QueryResult>((info) =>
-      ImageApi.queryImageBounds(iiifServerUrl, info.imageId).map((bounds) => ({ info, bounds }))
+    const imageInfo: Kefir.Property<ImageOrRegionInfo> = imageId
+      ? Kefir.constant({ iri, imageId, isRegion: false, imageIRI: iri })
+      : queryIIIFImageOrRegion(iri, imageIdPattern, [repository], region);
+    const queryResult = imageInfo.flatMap<QueryResult>((info) =>
+      resolveImageService(iiifServerUrl, info.imageId, { proxyMap, manifestStorage })
+        .map(({ bounds, serviceUri, version }) => ({ info, bounds, serviceUri, version }))
     );
-    return queryResult.map(({ info, bounds }) => {
-      const requestParams: ImageApi.ImageRequestParams = {
-        imageId: info.imageId,
+    return queryResult.map(({ info, bounds, serviceUri, version }) => {
+      const requestParams: Omit<ImageApi.ImageRequestParams, 'imageId'> = {
         format: format || 'jpg',
       };
       const requestedRegion =
         info.isRegion && info.boundingBox
-          ? computeDisplayedRegionWithMargin(info.boundingBox, bounds, REGION_OVERLAY_MARGIN_FRACTION)
+          ? ImageApi.computeDisplayedRegionWithMargin(info.boundingBox, bounds, REGION_OVERLAY_MARGIN_FRACTION)
           : undefined;
       requestParams.region = requestedRegion;
       if (width || height) {
         requestParams.size = new ImageApi.Size.BestFit(width, height);
       }
-      const imageUri = ImageApi.constructImageUri(iiifServerUrl, requestParams);
+      const imageUri = ImageApi.constructImageUriAt(serviceUri, requestParams, version);
       return {
         iiifUri: imageUri,
         info: info,
@@ -174,13 +199,16 @@ class ImageThumbnailComponent extends Component<Props, State> {
     const { bbox, viewport, svg } = this.props;
     this.requests.plug(
       Kefir.constant({
-        iri: Rdf.iri(props.imageOrRegion),
+        iri: Rdf.iri(props.imageOrRegion || (props.imageId ? `urn:image:${props.imageId}` : '')),
+        imageId: props.imageId,
         imageIdPattern: props.imageIdPattern,
         iiifServerUrl: props.iiifServerUrl,
         width: this.props.width ? Number(this.props.width) : undefined,
         height: this.props.height ? Number(this.props.height) : undefined,
         format: this.props.format,
-        region: this.props.bbox ? {bbox, viewport, svg} : undefined
+        region: this.props.bbox ? {bbox, viewport, svg} : undefined,
+        proxyMap: normalizeProxyMap(props.proxyMap),
+        manifestStorage: props.manifestStorage,
       })
     );
   }
@@ -282,20 +310,7 @@ class ImageThumbnailComponent extends Component<Props, State> {
   }
 }
 
-export function computeDisplayedRegionWithMargin(
-  regionBounds: Rectangle,
-  imageSize: ImageApi.ImageBounds,
-  marginPercent: number
-) {
-  const margin = Math.max(regionBounds.width * marginPercent, regionBounds.height * marginPercent);
-  // clamp region with margin by (0,0) and image size
-  return new ImageApi.Region.Absolute(
-    Math.max(regionBounds.x - margin, 0),
-    Math.max(regionBounds.y - margin, 0),
-    Math.min(regionBounds.width + margin * 2, imageSize.width),
-    Math.min(regionBounds.height + margin * 2, imageSize.height)
-  );
-}
+export { computeDisplayedRegionWithMargin } from '../../data/iiif/ImageAPI';
 
 function overrideOverlayStrokeWidth(overlay: SVGElement, newWidth: string) {
   const paths = overlay.querySelectorAll('path');

@@ -35,7 +35,10 @@ export default class SideBySideComparisonActionComponent extends Component<AllIm
     types: ['http://www.researchspace.org/ontology/EX_Digital_Image'],
   };
   render() {
-    const { iiifServerUrl, imageIdPattern, selection, closeMenu, menuTitle, title, types, repositories, icon } = this.props;
+    const {
+      iiifServerUrl, imageIdPattern, selection, closeMenu, menuTitle, title, types, repositories, icon,
+      proxyMap, manifestStorage,
+    } = this.props;
     return (
       <TypedSelectionActionComponent
         repositories={repositories}
@@ -48,6 +51,8 @@ export default class SideBySideComparisonActionComponent extends Component<AllIm
             repositories={repositories}
             iiifServerUrl={iiifServerUrl}
             imageIdPattern={imageIdPattern}
+            proxyMap={proxyMap}
+            manifestStorage={manifestStorage}
             selection={selection}
           />
         )}

@@ -34,6 +34,15 @@ export interface IiifProps {
   imageIdPattern: string;
 
   repositories?: Array<string>;
+
+  /**
+   * External IIIF URL prefix -> local reverse proxy prefix, as an object or JSON text, merged over
+   * iiifProxyMap in config/ui.prop.
+   */
+  proxyMap?: { [externalPrefix: string]: string } | string;
+
+  /** File storage holding manifests uploaded as image files. @default 'images' */
+  manifestStorage?: string;
 }
 
 /**

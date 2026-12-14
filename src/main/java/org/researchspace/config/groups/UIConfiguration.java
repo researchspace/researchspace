@@ -158,6 +158,17 @@ public class UIConfiguration extends ConfigurationGroupBase {
         return getStringList("preferredThumbnails", Lists.newArrayList("<http://schema.org/thumbnail>"));
     }
 
+    /**
+     * Default IIIF proxy map: entries "<external prefix> -> <local proxy prefix>", e.g.
+     * "https://iiif.example.org/ -> /proxy/example/" for a reverse proxy
+     * config.proxy.example.targetUri=https://iiif.example.org in config/proxy.prop.
+     * Every IIIF component uses it, merged under the proxy-map it is given.
+     */
+    @ConfigurationParameter
+    public List<String> getIiifProxyMap() {
+        return getStringList("iiifProxyMap", Lists.newArrayList());
+    }
+
     @ConfigurationParameter
     public String getTemplateIncludeQuery() {
         return getString("templateIncludeQuery", "SELECT ?type WHERE { ?? a ?type }");

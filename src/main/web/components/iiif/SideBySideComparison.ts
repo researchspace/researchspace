@@ -30,6 +30,7 @@ import { Spinner } from 'platform/components/ui/spinner';
 import { queryIIIFImageOrRegion, ImageOrRegionInfo } from '../../data/iiif/ImageAnnotationService';
 import * as ImageApi from '../../data/iiif/ImageAPI';
 import { createManifest, Manifest } from '../../data/iiif/ManifestBuilder';
+import { resolveImageService, normalizeProxyMap, ProxyMap } from '../../data/iiif/ImageSource';
 import { LdpRegionService, OARegionAnnotation } from '../../data/iiif/LDPImageRegionService';
 import { LdpAnnotationEndpoint } from '../../data/iiif/AnnotationEndpoint';
 
@@ -40,6 +41,10 @@ interface Props {
   repositories?: Array<string>;
   imageIdPattern: string;
   iiifServerUrl: string;
+  /** External IIIF URL prefix -> local proxy prefix (object or JSON), merged over iiifProxyMap in ui.prop. */
+  proxyMap?: ProxyMap | string;
+  /** File storage holding manifests uploaded as image files. @default 'images' */
+  manifestStorage?: string;
 }
 
 interface State {
@@ -122,11 +127,13 @@ export class SideBySideComparison extends Component<Props, State> {
     const metadataTasks = request.selection
       .map((iri) => (typeof iri === 'string' ? Rdf.iri(iri) : iri))
       .map((iri) =>
-        queryIIIFImageOrRegion(iri, request.imageIdPattern, repositories).flatMap((imageInfo) => {
-          // creating image API request url for given image
-          const serviceRequestUri = ImageApi.constructServiceRequestUri(serviceUrl, imageInfo.imageId);
-          // getting info.json from image API
-          return ImageApi.queryImageBounds(serviceUrl, imageInfo.imageId).flatMap((bounds) =>
+        queryIIIFImageOrRegion(iri, request.imageIdPattern, repositories).flatMap((imageInfo) =>
+          // the image service and size: from info.json on the IIIF server, or from the stored
+          // manifest for an image created from an external manifest
+          resolveImageService(serviceUrl, imageInfo.imageId, {
+            proxyMap: normalizeProxyMap(request.proxyMap),
+            manifestStorage: request.manifestStorage,
+          }).flatMap(({ serviceUri, bounds, version, level, manifest: stored }) =>
             // we've got image size, we can create manifest
             // but instead we are starting to fetch for regions
             LdpRegionService.search(imageInfo.imageIRI).flatMap((annotations) =>
@@ -135,13 +142,18 @@ export class SideBySideComparison extends Component<Props, State> {
                 {
                   baseIri: imageInfo.iri,
                   imageIri: imageInfo.imageIRI,
-                  imageServiceUri: serviceRequestUri,
+                  imageServiceUri: serviceUri,
                   canvasSize: bounds,
+                  version,
+                  level,
+                  source: stored ? stored.summary : undefined,
+                  page: stored ? stored.page : undefined,
+                  storedCopy: stored ? stored.storedUrl : undefined,
                 },
               ]).map((manifest) => ({ manifest, imageInfo, annotations }))
             )
-          );
-        })
+          )
+        )
       );
 
     return Kefir.zip(metadataTasks);
@@ -205,7 +217,11 @@ export class SideBySideComparison extends Component<Props, State> {
   }
 
   render() {
-    return D.div({ style: { position: 'relative', width: '100%', height: '100%' } }, this.renderContent());
+    // Same nesting as ImageRegionEditor: Mirador's styles are scoped to its container inside a `.mirador` element.
+    return D.div(
+      { className: 'mirador', style: { position: 'relative', width: '100%', height: '100%' } },
+      this.renderContent()
+    );
   }
 
   private renderContent() {
@@ -220,7 +236,7 @@ export class SideBySideComparison extends Component<Props, State> {
           this.renderMirador(element);
         },
         id: this.miradorElementId,
-        className: 'mirador',
+        className: 'researchspace-mirador',
         style: { width: '100%', height: '100%', position: 'relative' },
       });
     }

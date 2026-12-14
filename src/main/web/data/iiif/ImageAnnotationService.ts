@@ -100,7 +100,7 @@ export function queryIIIFImageOrRegion(
         return Kefir.constantError<any>(`Image or region ${imageOrRegion} not found.`);
       } else if (!imageID || imageID.value.indexOf('/') >= 0) {
         return Kefir.constantError<any>(
-          `Invalid image ID '${imageID.value}' ` + `generated from ${imageIRI} using pattern: ${imageIdPattern}`
+          `Invalid image ID '${imageID ? imageID.value : ''}' ` + `generated from ${imageIRI} using pattern: ${imageIdPattern}`
         );
       }
 
@@ -110,7 +110,9 @@ export function queryIIIFImageOrRegion(
           imageId: imageID.value,
           isRegion: false,
           imageIRI: imageIRI,
-          carrierImageIRI: carrierImageIRI.value
+          // Unbound for an image with no file, e.g. the item of a blank canvas of an imported manifest.
+          // (A throw here would not become a Kefir error: the caller would wait forever.)
+          carrierImageIRI: carrierImageIRI ? carrierImageIRI.value : undefined,
         });
       } else if (type.value === 'region') {
         const viewport = maybe.fromNullable(binding['viewport']).chain((b) => parseImageSubarea(b.value));

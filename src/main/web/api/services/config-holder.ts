@@ -122,6 +122,7 @@ export class ConfigHolderClass {
       preferredThumbnails,
       templateIncludeQuery,
       enableUiComponentBasedSecurity,
+      iiifProxyMap,
     } = config;
 
     const labelPaths = preferredLabels ? preferredLabels.value : [];
@@ -138,6 +139,7 @@ export class ConfigHolderClass {
       enableUiComponentBasedSecurity: enableUiComponentBasedSecurity
         ? Boolean(enableUiComponentBasedSecurity.value)
         : false,
+      iiifProxyMap: iiifProxyMap ? iiifProxyMap.value : [],
     };
   }
 
@@ -160,6 +162,7 @@ interface RawUIConfig {
   enableUiComponentBasedSecurity?: BooleanValue;
   supportedBrowsers?: StringArray;
   unsupportedBrowserMessage?: StringValue;
+  iiifProxyMap?: StringArray;
 }
 
 export interface UIConfig {
@@ -174,6 +177,8 @@ export interface UIConfig {
   readonly enableUiComponentBasedSecurity: boolean;
   readonly supportedBrowsers?: ReadonlyArray<string>;
   readonly unsupportedBrowserMessage?: string | undefined;
+  /** Default IIIF proxy map entries, "<external prefix> -> <local prefix>" (see ImageSource). */
+  readonly iiifProxyMap?: ReadonlyArray<string>;
 }
 
 export interface GlobalConfig {

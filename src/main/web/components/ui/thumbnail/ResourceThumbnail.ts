@@ -27,6 +27,7 @@ import { Component } from 'platform/api/components';
 import { ErrorNotification } from 'platform/components/ui/notification';
 import { Spinner } from 'platform/components/ui/spinner';
 import { getThumbnail } from 'platform/api/services/resource-thumbnail';
+import { resolveImageRequestUri } from 'platform/data/iiif/ImageSource';
 
 import { NoResourceThumbnail } from './NoResourceThumbnail';
 
@@ -91,7 +92,13 @@ export class ResourceThumbnail extends Component<Props, State> {
   }
 
   private fetchThumbnailUrl(resourceIri: Rdf.Iri) {
-    this.subscription = getThumbnail(resourceIri).observe({
+    // An image created from an external IIIF manifest has the manifest file as its image id, so
+    // the thumbnail query gives an Image API request on that file: read the image service from
+    // the stored manifest instead.
+    const thumbnail = getThumbnail(resourceIri).flatMap((imageUri) =>
+      typeof imageUri === 'string' ? resolveImageRequestUri(imageUri) : Kefir.constant(imageUri)
+    );
+    this.subscription = thumbnail.observe({
       value: (imageUri) => this.setState({ imageUri }),
       error: (error) => this.setState({ imageUri: undefined, error }),
     });

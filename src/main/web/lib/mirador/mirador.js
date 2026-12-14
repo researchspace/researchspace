@@ -146650,8 +146650,11 @@ $.SearchWithinResults.prototype = {
                                  '<ul class="{{listingCssCls}}" role="list" aria-label="Thumbnails">',
                                  '{{#thumbs}}',
                                  '<li class="{{highlight}}" role="listitem" aria-label="Thumbnail">',
+                                 // ResearchSpace: title is already HTML (getTextValue sanitizes it), so the label is not
+                                 // escaped again ("&" showed as "&amp;"). The attribute stays escaped: sanitized text may
+                                 // still contain a quote.
                                  '<img class="thumbnail-image {{highlight}}" title="{{title}}" data-image-id="{{id}}" src="" data="{{thumbUrl}}" height="{{../defaultHeight}}" width="{{width}}">',
-                                 '<div class="thumb-label">{{title}}</div>',
+                                 '<div class="thumb-label">{{{title}}}</div>',
                                  '</li>',
                                  '{{/thumbs}}',
                                  '</ul>',
@@ -148193,12 +148196,15 @@ $.SearchWithinResults.prototype = {
       factor = outsideViewportFactor;
     }
     var win = jQuery(window);
+    // ResearchSpace: the factor widens the window around where the page is scrolled to. It used to
+    // multiply the scroll offset as well, so on a page scrolled down far enough nothing was on screen.
+    var height = win.height(), width = win.width();
     var viewport = {
-      top : (win.scrollTop() * factor),
-      left : (win.scrollLeft() * factor)
+      top : win.scrollTop() - height * (factor - 1),
+      left : win.scrollLeft() - width * (factor - 1)
     };
-    viewport.bottom = (viewport.top + win.outerHeight()) * factor;
-    viewport.right = (viewport.left + win.outerWidth()) * factor;
+    viewport.bottom = win.scrollTop() + height * factor;
+    viewport.right = win.scrollLeft() + width * factor;
 
     var el = jQuery(elem);
     var bounds = el.offset();

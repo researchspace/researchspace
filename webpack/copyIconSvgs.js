@@ -26,10 +26,46 @@ try {
   process.exit(0);
 }
 
-fs.rmSync(TARGET_DIR, {recursive: true, force: true});
+// Copy only what changed. `npm i` runs this on every install, and `./gradlew runAll` runs `npm i`
+// on every Gretty redeploy: rewriting all the files each time made Gretty see a change, redeploy,
+// install again and so on, every few seconds.
+const wanted = new Set();
+let written = 0;
 for (const style of STYLES) {
-  fs.cpSync(path.join(sourceDir, style), path.join(TARGET_DIR, style), {
-    recursive: true,
-    filter: source => !source.endsWith('-fill.svg'),
-  });
+  const from = path.join(sourceDir, style);
+  const to = path.join(TARGET_DIR, style);
+  fs.mkdirSync(to, {recursive: true});
+  for (const name of fs.readdirSync(from)) {
+    if (!name.endsWith('.svg') || name.endsWith('-fill.svg')) {
+      continue;
+    }
+    const target = path.join(to, name);
+    wanted.add(target);
+    const content = fs.readFileSync(path.join(from, name));
+    if (!fs.existsSync(target) || !content.equals(fs.readFileSync(target))) {
+      fs.writeFileSync(target, content);
+      written++;
+    }
+  }
+}
+
+// Remove icons (and styles) no longer shipped.
+let removed = 0;
+for (const entry of fs.readdirSync(TARGET_DIR, {withFileTypes: true})) {
+  const dir = path.join(TARGET_DIR, entry.name);
+  if (!entry.isDirectory() || !STYLES.includes(entry.name)) {
+    fs.rmSync(dir, {recursive: true, force: true});
+    removed++;
+    continue;
+  }
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    if (!wanted.has(file)) {
+      fs.rmSync(file, {recursive: true, force: true});
+      removed++;
+    }
+  }
+}
+if (written || removed) {
+  console.log(`material symbols: ${written} icon SVGs written, ${removed} removed`);
 }

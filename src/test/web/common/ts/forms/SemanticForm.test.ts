@@ -44,12 +44,18 @@ const children = [
 ];
 
 describe('SemanticForm', () => {
-  const server = sinon.fakeServer.create();
-  server.respondWith('GET', '/rest/data/rdf/namespace/getRegisteredPrefixes', [
-    200,
-    { 'Content-Type': 'application/json' },
-    '{ }',
-  ]);
+  // Scoped to this suite: a fake server created at load time and never restored
+  // replaces XMLHttpRequest for every test file that runs afterwards.
+  let server: sinon.SinonFakeServer;
+  before(() => {
+    server = sinon.fakeServer.create();
+    server.respondWith('GET', '/rest/data/rdf/namespace/getRegisteredPrefixes', [
+      200,
+      { 'Content-Type': 'application/json' },
+      '{ }',
+    ]);
+  });
+  after(() => server.restore());
 
   it('loads and renders fields', () => {
     const fields = [FIELD_DEFINITION];

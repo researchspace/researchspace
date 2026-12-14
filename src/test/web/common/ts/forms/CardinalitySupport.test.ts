@@ -60,12 +60,18 @@ const REMOVE_BUTTON_SELECTOR = '.cardinality-support__remove-value';
 describe('CardinalitySupport', () => {
   const children = [createElement(PlainTextInput, fieldProps)];
 
-  const server = sinon.fakeServer.create();
-  server.respondWith('GET', '/rest/data/rdf/namespace/getRegisteredPrefixes', [
-    200,
-    { 'Content-Type': 'application/json' },
-    '{ }',
-  ]);
+  // Scoped to this suite: a fake server created at load time and never restored
+  // replaces XMLHttpRequest for every test file that runs afterwards.
+  let server: sinon.SinonFakeServer;
+  before(() => {
+    server = sinon.fakeServer.create();
+    server.respondWith('GET', '/rest/data/rdf/namespace/getRegisteredPrefixes', [
+      200,
+      { 'Content-Type': 'application/json' },
+      '{ }',
+    ]);
+  });
+  after(() => server.restore());
 
   it('remove and add values according to minOccurs=2 and maxOccurs=3 definitions', () => {
     const fields: FieldDefinitionProp[] = [

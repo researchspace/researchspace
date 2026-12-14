@@ -50,8 +50,20 @@
               <rs-iiif-viewer-panel [[> rsp:IIIFConfig]]
                                     id='{{miradorVariable}}-mirador'
                                     iris='{{bindings.0.items.value}}'
-                                    query="SELECT DISTINCT ?image WHERE {
+                                    query="SELECT DISTINCT ?image ?order WHERE {
                                       {
+                                        ?subject crm:P46_is_composed_of ?page .
+                                        ?page crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                        ?page (crm:P138i_has_representation|rs:PX_has_main_representation) ?image .
+                                        ?image a rs:EX_Digital_Image .
+                                        OPTIONAL { ?page rs:PX_sequence_position ?pagePosition . }
+                                        BIND(true AS ?isPage)
+                                      } UNION {
+                                        ?subject a rs:EX_Digital_Image .
+                                        ?subject crm:P148_has_component ?image .
+                                        ?image a rs:EX_Digital_Image .
+                                        BIND(true AS ?isPage)
+                                      } UNION {
                                         ?subject a ?type .
                                         FILTER(?type in (rs:EX_Digital_Image, rs:EX_Digital_Image_Region))
                                         BIND(?subject as ?image)
@@ -60,7 +72,21 @@
                                         ?image a ?type .
                                         FILTER(?type in (rs:EX_Digital_Image, rs:EX_Digital_Image_Region))
                                       }
-                                    }">
+                                      FILTER(BOUND(?isPage) || NOT EXISTS {
+                                        {
+                                          ?subject crm:P46_is_composed_of ?bookPage .
+                                          ?bookPage crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                          ?bookPage (crm:P138i_has_representation|rs:PX_has_main_representation) ?bookPageImage .
+                                        } UNION {
+                                          ?subject a rs:EX_Digital_Image .
+                                          ?subject crm:P148_has_component ?bookPageImage .
+                                        }
+                                        ?bookPageImage a rs:EX_Digital_Image .
+                                      })
+                                      [[!-- Items (canvases of an imported manifest) and book pages in their order; the rest after them. --]]
+                                      OPTIONAL { ?image rs:PX_sequence_position ?itemPosition . }
+                                      BIND(COALESCE(?itemPosition, ?pagePosition, 1000000) AS ?order)
+                                    } ORDER BY ?order ?image">
               </rs-iiif-viewer-panel>
           </template>
         </semantic-query>
@@ -93,8 +119,20 @@
                               id='{{miradorVariable}}-mirador'
                               iris='[ "{{iri}}" ]'
                               use-details-sidebar=true
-                              query="SELECT DISTINCT ?image WHERE {
+                              query="SELECT DISTINCT ?image ?order WHERE {
                                 {
+                                  ?subject crm:P46_is_composed_of ?page .
+                                  ?page crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                  ?page (crm:P138i_has_representation|rs:PX_has_main_representation) ?image .
+                                  ?image a rs:EX_Digital_Image .
+                                  OPTIONAL { ?page rs:PX_sequence_position ?pagePosition . }
+                                  BIND(true AS ?isPage)
+                                } UNION {
+                                  ?subject a rs:EX_Digital_Image .
+                                  ?subject crm:P148_has_component ?image .
+                                  ?image a rs:EX_Digital_Image .
+                                  BIND(true AS ?isPage)
+                                } UNION {
                                   ?subject a ?type .
                                   FILTER(?type in (rs:EX_Digital_Image, rs:EX_Digital_Image_Region))
                                   BIND(?subject as ?image)
@@ -103,7 +141,21 @@
                                   ?image a ?type .
                                   FILTER(?type in (rs:EX_Digital_Image, rs:EX_Digital_Image_Region))
                                 }
-                              }">
+                                FILTER(BOUND(?isPage) || NOT EXISTS {
+                                  {
+                                    ?subject crm:P46_is_composed_of ?bookPage .
+                                    ?bookPage crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                    ?bookPage (crm:P138i_has_representation|rs:PX_has_main_representation) ?bookPageImage .
+                                  } UNION {
+                                    ?subject a rs:EX_Digital_Image .
+                                    ?subject crm:P148_has_component ?bookPageImage .
+                                  }
+                                  ?bookPageImage a rs:EX_Digital_Image .
+                                })
+                                [[!-- Items (canvases of an imported manifest) and book pages in their order; the rest after them. --]]
+                                OPTIONAL { ?image rs:PX_sequence_position ?itemPosition . }
+                                BIND(COALESCE(?itemPosition, ?pagePosition, 1000000) AS ?order)
+                              } ORDER BY ?order ?image">
         </rs-iiif-viewer-panel>
       </template>
       

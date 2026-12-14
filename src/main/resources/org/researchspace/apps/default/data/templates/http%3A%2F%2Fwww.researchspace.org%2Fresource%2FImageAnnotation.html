@@ -237,8 +237,23 @@
               <template id='template'>
                 <rs-iiif-viewer-panel id='{{viewId}}-image-annotation'
                                       iris='{{bindings.0.resources.value}}'
-                                      query='SELECT DISTINCT ?image WHERE {
+                                      query='SELECT DISTINCT ?image ?order WHERE {
                                               {
+                                                # The images of the physical pages of an object (parts typed page).
+                                                ?subject crm:P46_is_composed_of ?page .
+                                                ?page crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                                ?page (crm:P138i_has_representation|rs:PX_has_main_representation) ?image .
+                                                ?image a rs:EX_Digital_Image .
+                                                BIND(true AS ?isPage)
+                                              } UNION {
+                                                # The items of an image made from a manifest with several canvases, in
+                                                # the order of the manifest. An item without an image file (a blank canvas) is left out.
+                                                ?subject a rs:EX_Digital_Image .
+                                                ?subject crm:P148_has_component ?image .
+                                                ?image a rs:EX_Digital_Image .
+                                                ?image crmdig:L60i_is_documented_by/crmdig:L11_had_output/rs:PX_has_file_name ?itemFile .
+                                                BIND(true AS ?isPage)
+                                              } UNION {
                                                 ?subject (crm:P138i_has_representation|rs:PX_has_main_representation) ?image .
                                                 ?image a rs:EX_Digital_Image .
                                               } UNION {
@@ -254,7 +269,24 @@
                                                 ?subject crmdig:L49_is_primary_area_of ?image .
                                                 ?image a rs:EX_Digital_Image .                
                                               }
-                                            }'
+                                              # Other images only when there are no page images to show instead. (Not as FILTER NOT EXISTS
+                                              # in each branch: some stores reject that inside a UNION.)
+                                              FILTER(BOUND(?isPage) || NOT EXISTS {
+                                                {
+                                                  ?subject crm:P46_is_composed_of ?bookPage .
+                                                  ?bookPage crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/page> .
+                                                  ?bookPage (crm:P138i_has_representation|rs:PX_has_main_representation) ?bookPageImage .
+                                                } UNION {
+                                                  ?subject a rs:EX_Digital_Image .
+                                                  ?subject crm:P148_has_component ?bookPageImage .
+                                                  ?bookPageImage crmdig:L60i_is_documented_by/crmdig:L11_had_output/rs:PX_has_file_name ?bookPageFile .
+                                                }
+                                                ?bookPageImage a rs:EX_Digital_Image .
+                                              })
+                                              # Items of a manifest carry their position in its list of canvases.
+                                              OPTIONAL { ?image rs:PX_sequence_position ?position . }
+                                              BIND(COALESCE(?position, 0) AS ?order)
+                                            } ORDER BY ?order ?image'
                                       [[> rsp:IIIFConfig]]
                   
                                       annotation-view-tooltip-template='

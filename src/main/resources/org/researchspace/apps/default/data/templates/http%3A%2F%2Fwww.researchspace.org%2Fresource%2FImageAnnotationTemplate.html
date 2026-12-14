@@ -304,8 +304,10 @@
                         <template id='resourceTemplate'> 
                           <div style="height: 100%;">
           
-                            [[!-- Query and show list of all image annotation for the current resource --]]
-                            <semantic-query query='SELECT DISTINCT ?region ?regionLabel ?image {
+                            [[!-- Query and show the image annotations of the current resource, one entry per image that has regions.
+                                The items (canvases) of an image made from a IIIF manifest come in the order of the manifest, each as
+                                a collapsible group whose regions are shown as a grid of thumbnails; other images list their regions as rows. --]]
+                            <semantic-query query='SELECT ?image ?position (SAMPLE(?label) AS ?itemLabel) (COUNT(DISTINCT ?region) AS ?regionCount) {
                                                     {
                                                       <{{resourceIri}}> crm:P138i_has_representation|rso:PX_has_main_representation ?image .
                                                       ?image a rs:EX_Digital_Image .
@@ -320,9 +322,27 @@
                                                       <{{resourceIri}}> a rs:EX_Digital_Image .
                                                       BIND(<{{resourceIri}}> as ?image) .
                                                     }
+                                                    UNION {
+                                                      # The items of an image made from a manifest: the resource itself, or its image.
+                                                      {
+                                                        <{{resourceIri}}> a rs:EX_Digital_Image .
+                                                        BIND(<{{resourceIri}}> as ?manifestImage) .
+                                                      } UNION {
+                                                        <{{resourceIri}}> crm:P138i_has_representation|rso:PX_has_main_representation ?manifestImage .
+                                                        ?manifestImage a rs:EX_Digital_Image .
+                                                      }
+                                                      ?manifestImage crm:P148_has_component ?image .
+                                                      ?image a rs:EX_Digital_Image .
+                                                      ?image rs:PX_sequence_position ?position .
+                                                      OPTIONAL {
+                                                        ?image crm:P1_is_identified_by ?itemName .
+                                                        ?itemName crm:P2_has_type <http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation> .
+                                                        ?itemName crm:P190_has_symbolic_content ?label .
+                                                      }
+                                                    }
                                                     ?region crmdig:L49_is_primary_area_of ?image .
                                                     ?region crm:P190_has_symbolic_content ?regionLabel .
-                                                  } ORDER BY ASC(?regionLabel)'
+                                                  } GROUP BY ?image ?position ORDER BY ?position ?image'
                                             template='{{> imageAnnotations}}'
                                             no-result-template='{{> noResults}}'>
                             
@@ -384,9 +404,126 @@
                                         </rs-resource-dropdown>
                                       </div>
                                     </div>
-                                  [[!-- Iterate over all query result bindings that represent image regions --]]
+                                    [[!-- One entry per image that has regions --]]
                                     {{#each bindings}}
-                                      {{#bind viewId=../viewId}}
+                                      {{#bind viewId=../viewId groupCount=../bindings.length groupIndex=@index}}
+                                        {{#if position}}
+                                          [[!-- An item of a manifest image: a collapsible group. All groups start open when there are
+                                              at most three, otherwise only the first one does. --]]
+                                          <mp-collapsible-div class-name="imageAnnotation__item-group"
+                                                              expanded='{{#ifCond groupCount "<=" 3}}true{{else}}{{#ifCond groupIndex "===" 0}}true{{else}}false{{/ifCond}}{{/ifCond}}'>
+                                            <mp-collapsible-div-trigger>
+                                              <div class="imageAnnotation__item-group-header">
+                                                <span class="imageAnnotation__item-group-label">{{#if itemLabel}}{{itemLabel.value}}{{else}}Item {{position.value}}{{/if}}</span>
+                                                <span class="imageAnnotation__item-group-count" title="Image annotations on this item">{{regionCount.value}}</span>
+                                              </div>
+                                            </mp-collapsible-div-trigger>
+                                            <mp-collapsible-div-content>
+                                              <semantic-query query='SELECT DISTINCT ?region ?regionLabel ?image {
+                                                                       BIND(<{{image.value}}> AS ?image)
+                                                                       ?region crmdig:L49_is_primary_area_of ?image .
+                                                                       ?region crm:P190_has_symbolic_content ?regionLabel .
+                                                                     } ORDER BY LCASE(STR(?regionLabel)) ?region'
+                                                              template='{{> regionGrid}}'>
+                                                <template id='regionGrid'>
+                                                  <div class="imageAnnotation__region-grid">
+                                                    {{#each bindings}}
+                                                      {{#bind viewId=../viewId}}
+                                                        <mp-event-trigger id='{{viewId}}-highlightRegion-event-trigger-{{resourceIri}}-{{region.value}}' 
+                                                                          type='IIIFViewer.HighlightRegion' 
+                                                                          targets='["{{viewId}}-image-annotation"]'
+                                                                          data='{"imageIri": "{{image.value}}","regionIri": "{{region.value}}"}' 
+                                                                          on='["hover"]'>
+                                                          <div class="imageAnnotation__region-tile">
+                                                            <mp-draggable iri='{{region.value}}'>
+                                                              <div style="cursor: pointer;">
+                                                                [[!-- Zoom to the region in the viewer, moving the viewer to its item first --]]
+                                                                <mp-event-trigger id='{{viewId}}-focus-event-trigger-{{resourceIri}}-{{region.value}}' 
+                                                                                  type='IIIFViewer.ZoomToRegion' 
+                                                                                  targets='["{{viewId}}-image-annotation"]'
+                                                                                  data='{"imageIri": "{{image.value}}","regionIri": "{{region.value}}"}'>
+                                                                  <div class="imageAnnotation__region-tile-image" title="{{regionLabel.value}}">
+                                                                    <rs-iiif-image-thumbnail width='160' height='96' style='width: 100%; height: 100%;'
+                                                                                             image-or-region='{{region.value}}'
+                                                                                             [[> rsp:IIIFConfig]]>
+                                                                    </rs-iiif-image-thumbnail>
+                                                                  </div>
+                                                                </mp-event-trigger>
+                                                              </div>
+                                                            </mp-draggable>
+                                                            <div class="imageAnnotation__region-tile-footer">
+                                                              <mp-draggable iri='{{region.value}}'>
+                                                                <div class="imageAnnotation__region-tile-label">
+                                                                  <mp-event-trigger id='{{viewId}}-focus-label-event-trigger-{{resourceIri}}-{{region.value}}' 
+                                                                                    type='IIIFViewer.ZoomToRegion' 
+                                                                                    targets='["{{viewId}}-image-annotation"]'
+                                                                                    data='{"imageIri": "{{image.value}}","regionIri": "{{region.value}}"}'>
+                                                                    <div class="text-link" title="{{regionLabel.value}}">{{regionLabel.value}}</div>
+                                                                  </mp-event-trigger>
+                                                                </div>
+                                                              </mp-draggable>
+                                                              <div class="imageAnnotation__region-tile-actions">
+                                                                <semantic-query query='SELECT DISTINCT ?resourceHasAnnotationRepresentation WHERE {
+                                                                                         <{{region.value}}> rs:PX_main_represents|crm:P138_represents ?resourceHasAnnotationRepresentation .
+                                                                                       }'
+                                                                                template='{{> isImageOf}}'
+                                                                                no-result-template='{{> isImageOfNone}}'>
+                                                                  <template id='isImageOf'>
+                                                                    <bs-dropdown id="{{viewId}}-{{region.value}}-item-resources-dropdown" pull-right=true>
+                                                                      <bs-dropdown-toggle class="border-none" title="Is image of">
+                                                                        <rs-icon icon-type="rounded" icon-name="center_focus_strong" symbol="true"></rs-icon>
+                                                                      </bs-dropdown-toggle>
+                                                                      <bs-dropdown-menu>
+                                                                        <b style="padding: 8px 15px;display: block;width: 175px;font-size: 13px;">Is image of</b>  
+                                                                        <bs-menu-item divider="true" draggable="false"></bs-menu-item>
+                                                                        {{#each bindings}}
+                                                                          <semantic-link-container  uri='http://www.researchspace.org/resource/ThinkingFrames'
+                                                                                                    urlqueryparam-view="resource-editor"                                      
+                                                                                                    urlqueryparam-resource-iri='{{resourceHasAnnotationRepresentation.value}}'
+                                                                                                    urlqueryparam-open-as-drag-and-drop='true'>
+                                                                            <bs-menu-item draggable="true">
+                                                                              <mp-label iri='{{resourceHasAnnotationRepresentation.value}}' class="text-truncate-line1"></mp-label>
+                                                                            </bs-menu-item>
+                                                                          </semantic-link-container>
+                                                                        {{/each}}
+                                                                      </bs-dropdown-menu>
+                                                                    </bs-dropdown>
+                                                                  </template>
+                                                                  <template id="isImageOfNone">
+                                                                  </template>
+                                                                </semantic-query>
+                                                                <rs-resource-dropdown id="{{viewId}}-{{region.value}}-item-actions-dropdown" class-name="dropdown-no-caret" toggle-class-name="border-none">
+                                                                  {{> rsp:ResourceDropdownActions viewId=viewId
+                                                                                                  iri=region.value
+                                                                                                  resourceConfig="http://www.researchspace.org/resource/system/resource_configurations_container/data/Image_annotation"
+                                                                                                  resourceLabel="Image annotation"
+                                                                                                  resourceFormIRI="http://www.researchspace.org/resource/system/forms/ImageAnnotation"
+                                                                                                  imageAnnotation="true"
+                                                                  }}
+                                                                </rs-resource-dropdown>
+                                                              </div>
+                                                            </div>
+                                                          </div>
+                                                        </mp-event-trigger>
+                                                      {{/bind}}
+                                                    {{/each}}
+                                                  </div>
+                                                </template>
+                                              </semantic-query>
+                                            </mp-collapsible-div-content>
+                                          </mp-collapsible-div>
+                                        {{else}}
+                                          [[!-- Any other image: its regions as rows --]]
+                                          <semantic-query query='SELECT DISTINCT ?region ?regionLabel ?image {
+                                                                   BIND(<{{image.value}}> AS ?image)
+                                                                   ?region crmdig:L49_is_primary_area_of ?image .
+                                                                   ?region crm:P190_has_symbolic_content ?regionLabel .
+                                                                 } ORDER BY LCASE(STR(?regionLabel)) ?region'
+                                                          template='{{> regionRows}}'>
+                                            <template id='regionRows'>
+                                              <div>
+                                                {{#each bindings}}
+                                                  {{#bind viewId=../viewId}}
                                         <mp-event-trigger id='{{viewId}}-highlightRegion-event-trigger-{{resourceIri}}-{{region.value}}' 
                                                           type='IIIFViewer.HighlightRegion' 
                                                           targets='["{{viewId}}-image-annotation"]'
@@ -524,6 +661,12 @@
                                           </div>
                                         </div>
                                         </mp-event-trigger>
+                                                  {{/bind}}
+                                                {{/each}}
+                                              </div>
+                                            </template>
+                                          </semantic-query>
+                                        {{/if}}
                                       {{/bind}}
                                     {{/each}}
                                   </div>

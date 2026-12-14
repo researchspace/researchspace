@@ -1,0 +1,144 @@
+<div class="page__grid-container help-page-container">
+  <div class='page__content-container'>
+
+    <h1>Viewing images as a group</h1>
+    <p>
+      [[> Help:CodeHighlightPartial codeContent="<rs-iiif-mirador>"]] can show several sources together as one
+      sequence, in a set order, so that the book, scroll and gallery views run across all of them. A source is either
+    </p>
+    <ul>
+      <li>an <b>external IIIF manifest</b>, given by its URL. It is fetched when the page opens and nothing is
+        imported or stored. Presentation 2 and 3 manifests are both read, and every canvas with a IIIF image is
+        shown;</li>
+      <li>an <b>image in ResearchSpace</b>, returned by a SPARQL query. The images need no relation to each other
+        (no <code>crm:P148_has_component</code>). An image made from a multi-page manifest is shown as its pages,
+        in the order of the manifest.</li>
+    </ul>
+    <p>
+      Regions cannot be drawn on a canvas of an external manifest, because it is not a record in ResearchSpace. When
+      any canvas of the group comes from one, the whole group is shown read-only: the drawing tools are hidden and no
+      regions are loaded. A group made only of images in ResearchSpace opens in the image view, where regions can be
+      drawn and are shown as usual.
+    </p>
+    <p>
+      Each canvas keeps the credit line, licence and link of its source. The information panel of the viewer lists
+      all the sources. A source that cannot be shown (the server is down, the URL is not a manifest, or the server
+      does not allow cross-origin requests and is not in the proxy map) is reported above the viewer, and the rest
+      of the group is still shown.
+    </p>
+
+    <hr class="divider">
+    <h2>Example: external manifests in book view</h2>
+    <p>
+      The four photographs of RKD record 216842, each published as its own IIIF manifest by the RKD (Netherlands
+      Institute for Art History), shown as one book in the order given.
+    </p>
+    <div style="height: 600px; margin-bottom: 16px;">
+      <rs-iiif-mirador id='help-group-rkd'
+                       [[> rsp:IIIFConfig]]
+                       manifests='[
+                         "https://media.rkd.nl/iiif/9211140/manifest.json",
+                         "https://media.rkd.nl/iiif/9211141/manifest.json",
+                         "https://media.rkd.nl/iiif/9211142/manifest.json",
+                         "https://media.rkd.nl/iiif/9211143/manifest.json"
+                       ]'
+                       layout='paged'
+                       view-type='book'
+                       label='RKD images 216842'>
+      </rs-iiif-mirador>
+    </div>
+    <mp-code-block mode='text/html'>
+<![CDATA[
+<div style="height: 600px">
+  <rs-iiif-mirador id='rkd-216842'
+                   \[[> rsp:IIIFConfig]]
+                   manifests='[
+                     "https://media.rkd.nl/iiif/9211140/manifest.json",
+                     "https://media.rkd.nl/iiif/9211141/manifest.json",
+                     "https://media.rkd.nl/iiif/9211142/manifest.json",
+                     "https://media.rkd.nl/iiif/9211143/manifest.json"
+                   ]'
+                   layout='paged'
+                   view-type='book'
+                   label='RKD images 216842'>
+  </rs-iiif-mirador>
+</div>
+]]>
+    </mp-code-block>
+    <p>
+      <code>manifests</code> also accepts URLs separated by spaces or commas. Without <code>layout</code> the group is
+      laid out as the first manifest declares (<code>behavior</code> in Presentation 3, <code>viewingHint</code> in
+      Presentation 2), else one image at a time. Without <code>view-type</code> a read-only group opens in book view
+      when paged and in scroll view when continuous.
+    </p>
+
+    <hr class="divider">
+    <h2>Example: images in ResearchSpace chosen by a query</h2>
+    <p>
+      The query returns one row per source: <code>?image</code> for an image in ResearchSpace,
+      <code>?manifest</code> for the URL of an external manifest, or <code>?service</code> for an external IIIF image
+      service. It can also return <code>?order</code>, a number
+      the rows are sorted by (rows without one come last, ties keep the order of the query), and
+      <code>?label</code>. The example shows images in this system that are not pages of another image. Since they
+      are all records in ResearchSpace, the viewer opens in the image view and regions can be drawn on them.
+    </p>
+    <div style="height: 600px; margin-bottom: 16px;">
+      <rs-iiif-mirador id='help-group-query'
+                       [[> rsp:IIIFConfig]]
+                       images-query='
+                         PREFIX rs: <http://www.researchspace.org/ontology/>
+                         PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+                         SELECT ?image WHERE {
+                           ?image a rs:EX_Digital_Image .
+                           FILTER NOT EXISTS { ?parent crm:P148_has_component ?image }
+                           FILTER NOT EXISTS { ?image crm:P148_has_component ?page }
+                         } ORDER BY ?image LIMIT 6'
+                       layout='individuals'
+                       view-type='gallery'
+                       label='Images in this system'>
+      </rs-iiif-mirador>
+    </div>
+    <mp-code-block mode='text/html'>
+<![CDATA[
+<div style="height: 600px">
+  <rs-iiif-mirador id='image-group'
+                   \[[> rsp:IIIFConfig]]
+                   images-query='
+                     PREFIX rs: <http://www.researchspace.org/ontology/>
+                     PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+                     SELECT ?image WHERE {
+                       ?image a rs:EX_Digital_Image .
+                       FILTER NOT EXISTS { ?parent crm:P148_has_component ?image }
+                       FILTER NOT EXISTS { ?image crm:P148_has_component ?page }
+                     } ORDER BY ?image LIMIT 6'
+                   layout='individuals'
+                   view-type='gallery'
+                   label='Images in this system'>
+  </rs-iiif-mirador>
+</div>
+]]>
+    </mp-code-block>
+    <p>
+      To set the order yourself, return it from the query, for example
+      <code>SELECT ?image ?order WHERE { VALUES (?image ?order) { (&lt;...&gt; 1) (&lt;...&gt; 2) } }</code>.
+      <code>manifests</code> and <code>images-query</code> can be used together: the manifests come first, then the
+      rows of the query.
+    </p>
+
+    <hr class="divider">
+    <h2>Options</h2>
+    <p>These options of [[> Help:CodeHighlightPartial codeContent="<rs-iiif-mirador>"]] are used instead of
+      <code>image-or-region</code>. Keep <code>\[[> rsp:IIIFConfig]]</code>, which sets the image server.</p>
+    <table class="table table-bordered">
+      <thead><tr><th>Option</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td><code>manifests</code></td><td>URLs of external IIIF manifests, as a JSON array or separated by spaces or commas (a comma inside a URL is kept), shown in this order.</td></tr>
+        <tr><td><code>images-query</code></td><td>A SELECT query returning, per row, <code>?image</code> (an image in ResearchSpace), <code>?manifest</code> (a manifest URL) or <code>?service</code> (a IIIF image service, for collections that publish images but no manifests; sized from its <code>info.json</code>), and optionally <code>?order</code> and <code>?label</code>. It runs in the repository of the surrounding <code>semantic-context</code>. Its sources come after those of <code>manifests</code>.</td></tr>
+        <tr><td><code>layout</code></td><td><code>paged</code> (facing pages), <code>continuous</code> (one strip) or <code>individuals</code> (one at a time). Default: as the first source declares, else <code>individuals</code>.</td></tr>
+        <tr><td><code>view-type</code></td><td>The view to open in: <code>image</code>, <code>book</code>, <code>scroll</code> or <code>gallery</code>. Default: <code>book</code> for a paged read-only group, <code>scroll</code> for a continuous one, else <code>image</code>.</td></tr>
+        <tr><td><code>label</code></td><td>The title of the group in the viewer. Default: <code>Images</code>.</td></tr>
+        <tr><td><code>proxy-map</code></td><td>External URL prefix to local reverse proxy prefix (<code>config/proxy.prop</code>), as JSON, e.g. <code>{"https://iiif.example.org/": "/proxy/example/"}</code>, for servers that do not allow cross-origin requests. It is merged over the map for the whole application, <code>iiifProxyMap</code> in <code>config/ui.prop</code>: comma-separated entries such as <code>https://iiif.example.org/ -&gt; /proxy/example/</code> (read at startup). An http: URL that no map routes is asked over https on an https page.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>

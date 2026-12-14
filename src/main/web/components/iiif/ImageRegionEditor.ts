@@ -29,6 +29,7 @@ import * as Kefir from 'kefir';
 import { trigger, listen } from 'platform/api/events';
 import { Cancellation } from 'platform/api/async';
 import { Rdf } from 'platform/api/rdf';
+import { SparqlClient } from 'platform/api/sparql';
 import { addNotification, ErrorNotification } from 'platform/components/ui/notification';
 import { Component } from 'platform/api/components';
 import { ResourceLinkComponent } from 'platform/api/navigation/components';
@@ -36,6 +37,13 @@ import { ResourceLinkComponent } from 'platform/api/navigation/components';
 import * as ImageApi from '../../data/iiif/ImageAPI';
 import { queryIIIFImageOrRegion, ImageOrRegionInfo, parseImageSubarea } from '../../data/iiif/ImageAnnotationService';
 import { Manifest, createManifest } from '../../data/iiif/ManifestBuilder';
+import { resolveImageService, normalizeProxyMap, ProxyMap } from '../../data/iiif/ImageSource';
+import { ManifestLayout } from '../../data/iiif/ManifestSummary';
+import {
+  GroupSource, GroupPart, GroupViewType, ComposedGroup, parseManifestList, sourcesFromBindings,
+  loadExternalPart, loadServicePart, composeGroup, groupViewType,
+} from '../../data/iiif/ManifestGroup';
+import { resolveInternalPart } from '../../data/iiif/ManifestGroupInternal';
 import { LdpAnnotationEndpoint, AnnotationEndpoint, ImagesInfoByIri } from '../../data/iiif/AnnotationEndpoint';
 import { ManifestUpdatedEvent, ZoomToRegionEvent, IiifManifestResource, AddResourceImagesEvent, RegionCreatedEvent, RegionUpdatedEvent, RegionRemovedEvent, HighlightRegion, RemoveRegion } from './ImageRegionEditorEvents';
 
@@ -46,11 +54,55 @@ import { LayoutChanged } from '../dashboard/DashboardEvents';
 
 export interface ImageRegionEditorConfig {
   id?: string;
-  imageOrRegion: string | { [iri: string]: Array<string> } | IiifManifestResource[];
+  /** The images (or regions) to show and annotate. Not needed when `manifests` or `images-query` is given. */
+  imageOrRegion?: string | { [iri: string]: Array<string> } | IiifManifestResource[];
+  /**
+   * Shows a group: IIIF manifests that are not imported, as a JSON array of URLs (or URLs separated
+   * by spaces), in the order to show them. Their canvases are joined into one sequence, so the book,
+   * scroll and gallery views run across them. Regions cannot be drawn on a group with external
+   * manifests: it is shown read-only.
+   */
+  manifests?: string | string[];
+  /**
+   * Shows a group chosen by a SPARQL SELECT query. Each row gives an image in ResearchSpace as
+   * ?image, an external manifest URL as ?manifest, or an external IIIF image service as ?service
+   * (for collections that publish images but no manifests); ?order (a number) sets the order, ?label names
+   * the source. No relation between the images is needed. An image made from a multi-page manifest
+   * shows all its items. The sources of `manifests` come first, then those of the query.
+   */
+  imagesQuery?: string;
+  /**
+   * Layout of a group: 'paged' (facing pages, for the book view), 'continuous' (one strip, for the
+   * scroll view) or 'individuals' (one at a time). Default: as the first source declares, else
+   * 'individuals'.
+   */
+  layout?: ManifestLayout;
+  /**
+   * View a group opens in: 'image', 'book', 'scroll' or 'gallery'. Default: from the layout for a
+   * read-only group (book for paged, scroll for continuous), else the image view, where regions
+   * are drawn.
+   */
+  viewType?: GroupViewType;
+  /** Name of a group, shown in the viewer. @default 'Images' */
+  label?: string;
   imageIdPattern: string;
   iiifServerUrl: string;
   repositories?: Array<string>;
-  proxyUrl?: string;
+  /**
+   * Routes external IIIF servers through ResearchSpace's reverse proxy (config/proxy.prop):
+   * a map from external URL prefix to local proxy prefix, e.g.
+   * '{"https://framemark.vam.ac.uk/": "/proxy/vam/"}' with
+   * config.proxy.vam.targetUri=https://framemark.vam.ac.uk
+   * Only info.json needs it: tiles are images, which browsers load across origins without CORS.
+   */
+  proxyMap?: ProxyMap | string;
+
+  /**
+   * File storage that holds IIIF manifests uploaded as image files (via the Manifest URL option
+   * of the file input). Images whose id ends in .json are read from these manifests.
+   * @default 'images'
+   */
+  manifestStorage?: string;
   /**
    * Use details sidebar instead of built-in mirador details view
    */
@@ -75,6 +127,20 @@ interface ImageRegionEditorState {
   errorMessage?: string;
 
   allImages: IiifManifestResource[];
+  /** Set when a group (`manifests` or `images-query`) is shown. */
+  group?: ComposedGroup;
+}
+
+function describeError(error: any): string {
+  return error && error.message ? error.message : String(error);
+}
+
+/** The message shown instead of the viewer when none of its images can be shown. */
+function noImageMessage(problems: string[]): string {
+  const reasons = Array.from(new Set(problems));
+  return reasons.length
+    ? `None of the images could be shown. ${reasons.join(' ')}`
+    : 'None of the images could be shown: there is no image with a IIIF image service.';
 }
 
 /**
@@ -87,20 +153,17 @@ interface ImageRegionEditorState {
  *   </rs-iiif-mirador>
  * </div>
  *
- * Another example with external manifests Presentation API v2
- * IMPORTANT a resourceIri is a rso:EX_Digital_Image
+ * Images created from an external IIIF manifest (their image id ends in .json) are shown from the
+ * image service named in the stored manifest. If that server sends no CORS headers, route it
+ * through a proxy.prop entry:
  * <div style='height: 700px'>
- *    <rs-iiif-mirador 
- *       image-or-region='[{"resourceIri":"an image iri uploaded via the file upload using a manifest url instead of a file",
- *                         "images":["same as the resourceIri"]}]'
- *       image-id-pattern='BIND("2015HW5158" AS ?imageID)'
- *       iiif-server-url='https://framemark.vam.ac.uk/collections'
- *       proxy-url="https://api.allorigins.win/raw?url=">                    
- *    </rs-iiif-mirador>
+ *   <rs-iiif-mirador
+ *     image-or-region='http://example.com/image/1'
+ *     image-id-pattern='...'
+ *     iiif-server-url='/proxy/iiif-server/iiif/2'
+ *     proxy-map='{"https://framemark.vam.ac.uk/": "/proxy/vam/"}'>
+ *   </rs-iiif-mirador>
  * </div>
- * image-id-pattern is inferred from parsing the manifest file
- * iiif-server-url is determined from parsing the server in the manifest file
- * without this proxy-url we get a CORS error, maybe other workarounds are possible...
  *
  */
 export class ImageRegionEditorComponentMirador extends Component<ImageRegionEditorProps, ImageRegionEditorState> {
@@ -114,13 +177,21 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
   private manifestQueryingCancellation = this.cancellation.derive();
 
   static readonly propTypes: { [K in keyof ImageRegionEditorProps]?: any } = {
-    imageOrRegion: PropTypes.any.isRequired,
+    imageOrRegion: PropTypes.any,
     imageIdPattern: PropTypes.string.isRequired,
     iiifServerUrl: PropTypes.string.isRequired,
   };
 
   private miradorElement: HTMLElement;
   private miradorInstance: Mirador.Instance;
+  private visibility: IntersectionObserver | undefined;
+  private visibleElement: HTMLElement | undefined;
+  /**
+   * Whether Mirador shows one manifest laid out as it declares (e.g. as a book), so it opens
+   * straight on it instead of on the list of objects.
+   */
+  /** One manifest: its own thumbnail strip moves between its items, so no object list is needed. */
+  private opensOneManifest = false;
 
   constructor(props: ImageRegionEditorProps, context: any) {
     super(props, context);
@@ -130,8 +201,10 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     };
   }
 
-  private normalizeImageProps({ imageOrRegion }: ImageRegionEditorProps) {
-    if (typeof imageOrRegion === 'string') {
+  private normalizeImageProps({ imageOrRegion }: ImageRegionEditorProps): IiifManifestResource[] {
+    if (!imageOrRegion) {
+      return [];
+    } else if (typeof imageOrRegion === 'string') {
       return [
         { resourceIri: imageOrRegion, images: [imageOrRegion] },
       ];
@@ -142,16 +215,40 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
   }
 
+  /** Whether the viewer shows a group (`manifests` or `images-query`) instead of `image-or-region`. */
+  private isGroup(props: ImageRegionEditorProps = this.props) {
+    return Boolean(props.manifests || props.imagesQuery);
+  }
+
+  private loadImages() {
+    if (this.isGroup()) {
+      this.loadGroup();
+    } else {
+      this.queryAllImagesInfo();
+    }
+  }
+
   componentDidMount() {
-    this.queryAllImagesInfo();
+    this.loadImages();
   }
 
   componentDidUpdate(prevProps: ImageRegionEditorProps) {
     if (
       !isEqual(prevProps.imageOrRegion, this.props.imageOrRegion) ||
       prevProps.imageIdPattern !== this.props.imageIdPattern ||
-      prevProps.iiifServerUrl !== this.props.iiifServerUrl
+      prevProps.iiifServerUrl !== this.props.iiifServerUrl ||
+      !isEqual(prevProps.manifests, this.props.manifests) ||
+      prevProps.imagesQuery !== this.props.imagesQuery ||
+      prevProps.layout !== this.props.layout ||
+      prevProps.viewType !== this.props.viewType ||
+      prevProps.label !== this.props.label ||
+      !isEqual(prevProps.proxyMap, this.props.proxyMap) ||
+      prevProps.manifestStorage !== this.props.manifestStorage ||
+      !isEqual(prevProps.repositories, this.props.repositories)
     ) {
+      // Stop loads for the old props at once, so none of their results arrive while the new ones load.
+      this.infoQueryingCancellation = this.cancellation.deriveAndCancel(this.infoQueryingCancellation);
+      this.manifestQueryingCancellation = this.cancellation.deriveAndCancel(this.manifestQueryingCancellation);
       removeMirador(this.miradorInstance, this.miradorElement);
       this.miradorInstance = undefined;
       this.setState(
@@ -161,8 +258,9 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           info: undefined,
           iiifImageId: undefined,
           errorMessage: undefined,
+          group: undefined,
         },
-        () => this.queryAllImagesInfo()
+        () => this.loadImages()
       );
     }
   }
@@ -191,14 +289,112 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
 
   public shouldComponentUpdate(nextProps: ImageRegionEditorProps, nextState: ImageRegionEditorState) {
-    return nextState.loading !== this.state.loading || !isEqual(nextProps, this.props);
+    return (
+      nextState.loading !== this.state.loading ||
+      nextState.errorMessage !== this.state.errorMessage ||
+      !isEqual(nextProps, this.props)
+    );
+  }
+
+  /** The group's sources in order: those of `manifests`, then those `images-query` returns. */
+  private querySources(): Kefir.Property<GroupSource[]> {
+    const { manifests, imagesQuery } = this.props;
+    let listed: GroupSource[];
+    try {
+      listed = parseManifestList(manifests).map((url): GroupSource => ({ kind: 'manifest', url }));
+    } catch (e) {
+      return Kefir.constantError<any>(e.message);
+    }
+    if (!imagesQuery) {
+      return Kefir.constant(listed);
+    }
+    return SparqlClient.select(imagesQuery, { context: { repository: this.getRepositories()[0] } })
+      .map((result) => listed.concat(sourcesFromBindings(result.results.bindings)))
+      .mapErrors((error: any) => `The images query failed: ${error && error.message ? error.message : error}`);
+  }
+
+  /** Resolves the group's sources to canvases and composes its manifest. */
+  private loadGroup() {
+    const { id, label, layout, imageIdPattern, iiifServerUrl, proxyMap, manifestStorage } = this.props;
+    const options = {
+      proxyMap: normalizeProxyMap(proxyMap),
+      manifestStorage,
+      imageIdPattern,
+      iiifServerUrl: iiifServerUrl ? ImageApi.getIIIFServerUrl(iiifServerUrl) : '',
+      repositories: this.getRepositories(),
+    };
+    this.infoQueryingCancellation = this.cancellation.deriveAndCancel(this.infoQueryingCancellation);
+    this.infoQueryingCancellation
+      .map(
+        this.querySources().flatMap((sources) => {
+          if (!sources.length) {
+            return Kefir.constantError<any>('No images or manifests to show');
+          }
+          const resolving = sources.map((source): Kefir.Property<GroupPart> =>
+            source.kind === 'manifest'
+              ? loadExternalPart(source, options)
+              : source.kind === 'service'
+              ? loadServicePart(source, options)
+              : resolveInternalPart(source, options)
+          );
+          return Kefir.zip(resolving);
+        })
+      )
+      .observe({
+        // A newer load (props changed) or unmounting cancels this one through infoQueryingCancellation,
+        // so whatever arrives here is current.
+        value: (parts: GroupPart[]) => {
+          const group = composeGroup({
+            id: `http://www.researchspace.org/resource/viewer-group/${encodeURIComponent(id)}`,
+            label: label || 'Images',
+            parts,
+            layout,
+          });
+          if (group.problems.length) {
+            addNotification({
+              level: group.canvasCount ? 'warning' : 'error',
+              children: React.createElement(
+                'div',
+                {},
+                React.createElement('p', {}, group.canvasCount ? 'Some sources could not be shown:' : 'Nothing to show:'),
+                React.createElement('ul', {}, group.problems.map((p, i) => React.createElement('li', { key: i }, p)))
+              ),
+            });
+          }
+          if (!group.canvasCount) {
+            this.setState({ loading: false, errorMessage: 'None of the images or manifests could be shown' });
+            return;
+          }
+          const info = new Map<string, ImageOrRegionInfo>();
+          const iiifImageId = new Map<string, string>();
+          group.infos.forEach((imageInfo) => {
+            info.set(imageInfo.iri.value, imageInfo);
+            iiifImageId.set(imageInfo.iri.value, imageInfo.imageId);
+          });
+          this.setState({
+            loading: false,
+            group,
+            info,
+            iiifImageId,
+            allImages: [{ resourceIri: (group.manifest as any)['@id'], images: group.infos.map((i) => i.iri.value) }],
+          });
+        },
+        error: (error) => {
+          this.setState({ loading: false, errorMessage: String(error) });
+        },
+      });
   }
 
   private queryAllImagesInfo() {
     const { allImages } = this.state;
     this.queryImagesInfo(allImages).observe({
-      value: ({ info, iiifImageId }) => {
+      value: ({ info, iiifImageId, problems }) => {
         if (this.state.allImages !== allImages) {
+          return;
+        }
+        if (info.size === 0) {
+          // Nothing to show: say why, rather than open an empty viewer.
+          this.setState({ loading: false, errorMessage: noImageMessage(problems) });
           return;
         }
         this.setState({ loading: false, iiifImageId, info });
@@ -214,6 +410,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
   private queryImagesInfo(allImages: IiifManifestResource[]) {
     const { imageIdPattern } = this.props;
+    const problems: string[] = [];
 
     const querying = allImages.map(({ images }) => {
       if (!images.length) {
@@ -224,7 +421,10 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         .map((imageOrRegionIri) =>
           queryIIIFImageOrRegion(imageOrRegionIri, imageIdPattern, this.getRepositories()).flatMapErrors<
             ImageOrRegionInfo
-          >(() => Kefir.constant(undefined))
+          >((error) => {
+            problems.push(describeError(error));
+            return Kefir.constant(undefined);
+          })
         );
       return Kefir.combine(infoQuerying);
     });
@@ -243,7 +443,7 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
             iiifImageId.set(imageInfo.iri.value, imageInfo.imageId);
           })
         );
-        return { info, iiifImageId };
+        return { info, iiifImageId, problems };
       }
     );
   }
@@ -255,14 +455,31 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     }
 
     removeMirador(this.miradorInstance, element);
+    // Whatever is shown now replaces any viewer still being prepared for earlier props: its manifests
+    // must not arrive and replace this one.
+    this.manifestQueryingCancellation = this.cancellation.deriveAndCancel(this.manifestQueryingCancellation);
+
+    const { group } = this.state;
+    if (group) {
+      this.opensOneManifest = true;
+      this.miradorInstance = renderMirador({
+        targetElement: element,
+        miradorConfig: this.miradorConfigFromManifest([group.manifest], {
+          readOnly: group.readOnly,
+          viewType: groupViewType(this.props.viewType, group.layout, group.readOnly),
+        }),
+        onInitialized: this.onMiradorInitialized,
+      });
+      return;
+    }
 
     const iiifServerUrl = ImageApi.getIIIFServerUrl(this.props.iiifServerUrl);
-    const proxyUrl = this.props.proxyUrl;
+    const problems: string[] = [];
     const manifestQuerying = this.state.allImages.map(({ resourceIri, images }) =>
       this.queryManifestParameters({
         infos: this.state.info,
         iiifImageIds: this.state.iiifImageId,
-        iri: resourceIri, images, iiifServerUrl, proxyUrl
+        iri: resourceIri, images, iiifServerUrl, problems,
       }).flatMap((allParams) => {
         const params = allParams.filter((param) => param !== undefined);
         if (params.length === 0) {
@@ -294,9 +511,13 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       })
     );
 
-    this.manifestQueryingCancellation = this.cancellation.deriveAndCancel(this.manifestQueryingCancellation);
     this.manifestQueryingCancellation.map(Kefir.zip(manifestQuerying)).onValue((allManifests) => {
       const manifests = allManifests.filter((manifest) => manifest !== undefined);
+      if (manifests.length === 0) {
+        this.setState({ errorMessage: noImageMessage(problems) });
+        return;
+      }
+      this.opensOneManifest = manifests.length === 1;
       const miradorConfig = this.miradorConfigFromManifest(manifests);
       this.miradorInstance = renderMirador({
         targetElement: element,
@@ -324,7 +545,8 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
      */
     const { allImages } = this.state;
     if (
-      allImages.length > 1 || (allImages.length == 1 && size(allImages[0].images) > 1)
+      !this.opensOneManifest &&
+      (allImages.length > 1 || (allImages.length == 1 && size(allImages[0].images) > 1))
     ) {
       mirador.eventEmitter.publish('TOGGLE_LOAD_WINDOW');
     }
@@ -353,17 +575,15 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
             this.setState({ allImages: this.state.allImages })
 
             const iiifServerUrl = ImageApi.getIIIFServerUrl(this.props.iiifServerUrl);
-            const proxyUrl = this.props.proxyUrl;
             this.queryImagesInfo([newImage])
               .flatMap(
                 ({ info, iiifImageId }) => {
                   return this.queryManifestParameters({
                     infos: info, iiifImageIds: iiifImageId,
-                    iri: event.data.resourceIri, images: event.data.imageIris, iiifServerUrl,proxyUrl
-                  })
+                    iri: event.data.resourceIri, images: event.data.imageIris, iiifServerUrl
+                  }).flatMap((params) => createManifest(params.filter((param) => param !== undefined)))
                 }
               )
-              .flatMap(createManifest)
               .onValue((manifestJson) => {
                 const manifest = new Mirador.Manifest(manifestJson['@id'], '', manifestJson);
                 this.miradorInstance.eventEmitter.publish('manifestReceived', manifest, 'Test');
@@ -488,8 +708,16 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
           const windows = this.miradorInstance.viewer.workspace.windows;
           const windowForImage = windows.find(w => w.canvasID === event.data.imageIri);
 
+          // A window showing another item of the same manifest moves to the item of the region.
+          const windowWithCanvas = windowForImage ? undefined : windows.find((w: any) => {
+            const sequences = w.manifest && w.manifest.jsonLd && w.manifest.jsonLd.sequences;
+            return sequences && some(sequences[0].canvases, (c: any) => c['@id'] === event.data.imageIri);
+          });
+
           if (windowForImage) {
             this.scrollToImageRegion(event.data.imageIri, event.data.regionIri)
+          } else if (windowWithCanvas) {
+            this.moveToRegion(windowWithCanvas, event.data.imageIri, event.data.regionIri);
           } else {
             // Mirador handles events asynchronously, so here:
             //  1. we trigger "SPLIT_RIGHT_FROM_WINDOW" event to add new mirador window
@@ -545,15 +773,20 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
     iiifServerUrl,
     infos,
     iiifImageIds,
-    proxyUrl
+    problems,
   }: {
     iri: string;
     images: Array<string>;
     iiifServerUrl: string;
     infos?: ReadonlyMap<string, ImageOrRegionInfo>;
     iiifImageIds?: ReadonlyMap<string, string>;
-    proxyUrl?: string;
-  }) { console.log("proxy url"+proxyUrl);
+    /** Collects why images could not be resolved. */
+    problems?: string[];
+  }) {
+    const resolveOptions = {
+      proxyMap: normalizeProxyMap(this.props.proxyMap),
+      manifestStorage: this.props.manifestStorage,
+    };
     if (!images.length) {
       return Kefir.constant([]);
     }
@@ -563,18 +796,26 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       if (!imageInfo || !iiifImageId) {
         return Kefir.constant(undefined);
       }
-      const imageServiceUri = ImageApi.constructServiceRequestUri(iiifServerUrl, iiifImageId);
-
-      return ImageApi.queryImageBounds(iiifServerUrl, iiifImageId)
-        .flatMap((canvasSize) =>
-          Kefir.constant({
-            baseIri: imageInfo.isRegion ? imageInfo.imageIRI : Rdf.iri(iri),
-            imageIri: imageInfo.imageIRI,
-            imageServiceUri,
-            canvasSize,
-          })
-        )
-        .flatMapErrors(() => Kefir.constant(undefined));
+      return resolveImageService(iiifServerUrl, iiifImageId, resolveOptions)
+        .map(({ serviceUri, bounds, version, level, manifest }) => ({
+          source: manifest ? manifest.summary : undefined,
+          page: manifest ? manifest.page : undefined,
+          sourceKey: manifest ? manifest.file : undefined,
+          storedCopy: manifest ? manifest.storedUrl : undefined,
+          version,
+          level,
+          baseIri: imageInfo.isRegion ? imageInfo.imageIRI : Rdf.iri(iri),
+          imageIri: imageInfo.imageIRI,
+          imageServiceUri: serviceUri,
+          canvasSize: bounds,
+        }))
+        .flatMapErrors((error) => {
+          console.warn(`Image ${imageIri} could not be resolved:`, error);
+          if (problems) {
+            problems.push(`Image ${imageIri}: ${describeError(error)}`);
+          }
+          return Kefir.constant(undefined);
+        });
     });
     return Kefir.zip(queryingImagesInfo).toProperty();
   }
@@ -584,7 +825,10 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       .orElse(() => Maybe.fromNullable(this.context.semanticContext).chain((c) => Maybe.fromNullable([c.repository])))
       .getOrElse(['default']);
 
-  private miradorConfigFromManifest(manifests: Array<Manifest>): Mirador.Options {
+  private miradorConfigFromManifest(
+    manifests: Array<Manifest>,
+    group?: { readOnly: boolean; viewType: Mirador.WindowView }
+  ): Mirador.Options {
     const {
       id, annotationEndpoint, useDetailsSidebar,
       annotationViewTooltipTemplate,
@@ -598,24 +842,29 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
       this.triggerRegionUpdatedEvent(RegionRemovedEvent),
     );
 
+    const readOnly = Boolean(group && group.readOnly);
+    // A read-only group has no annotation layer: no drawing tools, and no regions are looked up.
+    const annotations: Mirador.WindowSettings['canvasControls']['annotations'] = readOnly
+      ? { annotationLayer: false, annotationCreation: false, annotationState: 'off' }
+      : { annotationState: 'on', annotationRefresh: true };
     const windowObjects: Mirador.WindowObject[] =
       manifests.length > 1 ? [] : [{
-        loadedManifest: (manifests[0]?.['@id']|| manifests[0]?.['id']) as string,
-        viewType: 'ImageView',
+        loadedManifest: (manifests[0]?.['@id'] || manifests[0]?.['id']) as string,
+        // The single image view, unless a group asks for another: Mirador draws and edits regions
+        // only there (its book and scroll views have no annotation layer). The layout the manifest
+        // declares (paged, with its reading direction) stays in the manifest, for the book view in
+        // the view menu.
+        viewType: group ? group.viewType : 'ImageView',
         sidePanel: false,
-        canvasControls: {
-          annotations: {
-            annotationState: 'on',
-            annotationRefresh: true,
-          },
-        },
+        canvasControls: { annotations },
       }];
 
     return {
       id: id, // The CSS ID selector for the containing element.
       useDetailsSidebar, annotationViewTooltipTemplate,
       windowSettings: {
-        sidePanel: !useDetailsSidebar
+        sidePanel: !useDetailsSidebar,
+        ...(readOnly ? { canvasControls: { annotations } } : {}),
       },
       saveSession: false,
       data: manifests.map((manifest) => ({
@@ -646,7 +895,31 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
 
   componentWillUnmount() {
     this.cancellation.cancelAll();
+    if (this.visibility) {
+      this.visibility.disconnect();
+    }
     removeMirador(this.miradorInstance, this.miradorElement);
+  }
+
+  /**
+   * Mirador loads thumbnails (gallery view, thumbnail strip) only when they are inside the browser
+   * window as it opens, and checks again only when the viewer itself scrolls or resizes. A viewer
+   * further down the page would never load them: tell Mirador to check again when it comes into view.
+   */
+  private watchVisibility(element: HTMLElement) {
+    if (typeof IntersectionObserver === 'undefined' || this.visibleElement === element) {
+      return;
+    }
+    if (this.visibility) {
+      this.visibility.disconnect();
+    }
+    this.visibleElement = element;
+    this.visibility = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && this.miradorInstance) {
+        this.miradorInstance.eventEmitter.publish('windowResize');
+      }
+    });
+    this.visibility.observe(element);
   }
 
   render() {
@@ -657,17 +930,37 @@ export class ImageRegionEditorComponentMirador extends Component<ImageRegionEdit
         style: { position: 'relative', width: '100%', height: '100%' }
       },
       errorMessage
-        ? React.createElement(ErrorNotification, { errorMessage })
+        ? React.createElement(ErrorNotification, { errorMessage, defaultExpanded: true })
         : D.div({
           ref: (element) => {
             this.miradorElement = element;
             this.renderMirador(element);
+            if (element) {
+              this.watchVisibility(element);
+            }
           },
           id: this.props.id,
           className: 'researchspace-mirador',
           style: { width: '100%', height: '100%', position: 'relative' },
         })
     );
+  }
+
+  /**
+   * Moves a window to another canvas of its manifest and zooms to a region there once the canvas
+   * annotations, the region among them, have loaded.
+   */
+  private moveToRegion(window: Mirador.Window, imageIri: string, regionIri: string) {
+    const emitter = this.miradorInstance.eventEmitter;
+    const zoomWhenLoaded = () => {
+      if ((window as any).canvasID === imageIri && some((window as any).annotationsList, (a: any) => a['@id'] === regionIri)) {
+        this.scrollToImageRegion(imageIri, regionIri);
+      } else {
+        emitter.one('ANNOTATIONS_LIST_UPDATED', zoomWhenLoaded);
+      }
+    };
+    emitter.publish('SET_CURRENT_CANVAS_ID.' + window.id, imageIri);
+    zoomWhenLoaded();
   }
 
   private scrollToImageRegion = (imageIri: string, regionIri: string) => {

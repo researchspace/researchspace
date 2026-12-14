@@ -21,6 +21,20 @@ IIIF_TEST_TYPESCRIPT=/tmp/rs-iiif-tools/node_modules/typescript/bin/tsc npm run 
 
 `IIIF_TEST_RESULTS=/absolute/path/results.json` optionally saves the complete report. The report object contains `fixtureCount`, `additionalChecks`, `failures` and `results` (the array accepted by fixtures/check_results.py).
 
+## Gap cases and known issues
+
+`fixtures/gaps/catalog.json` holds cases added after review of this branch, kept apart from `catalog.json`
+so the original expectations stay untouched. They use the same contract, plus `forbiddenDiagnostics`
+(codes that must not appear) and the projection fields `targetUnits`, `manifestLabel` and `canvasEligibility`.
+
+All gap cases pass now; each fixed one keeps its original description under `fixed`. A case with `knownIssue` states the intended behaviour and is expected to fail until the parser is fixed.
+The runner lists these with the reason each one fails, and does not count them as failures. Once a known
+issue passes, the run fails with `UNEXPECTED PASS` so the flag is removed. Cases without `knownIssue`
+(for example `v3-duplicate-key-in-metadata-strict`) are guards that must keep passing.
+
+Browser-level tests for fetching manifests and image information live in `src/test/web/iiif` and use the
+fake IIIF server in `test/iiif-server`.
+
 ## What is tested
 
 - All **79 original fixture inputs and expectations**, including five untouched official snapshots.
@@ -62,15 +76,15 @@ Supply original text, not a pre-parsed object: standard JSON.parse discards evid
 
 ## Important boundaries
 
-- Strict mode rejects the explicitly documented compatibility repairs (missing context, structural singleton lists, numeric dimension strings, relative IDs). It is not a full IIIF conformance validator; schema requirements outside the consumed subset are not certified.
+- Strict mode rejects the explicitly documented compatibility repairs (missing context, structural singleton lists, numeric dimension strings, relative IDs, v3 labels given as plain strings, `pct:` fragment units, duplicate keys inside descriptive properties). It is not a full IIIF conformance validator; schema requirements outside the consumed subset are not certified.
 - Labels/metadata are text values. **Render with React text interpolation or textContent, never innerHTML.** The UNSAFE_HTML diagnostic is a warning detector, not an HTML sanitizer. Raw content is preserved for inspection.
 - All services are retained; recognised image services are distinguished from authentication and unknown services. Version signals are independent of Presentation version. Complete service URLs are retained without decoding or re-encoding.
-- Inline context redefinitions of interpreted terms are rejected conservatively, including an equivalent explicit remapping. Unknown context URLs are not dereferenced. Full JSON-LD expansion, custom aliases and interpretation of arbitrary remote context overrides are outside scope.
+- Inline context redefinitions of interpreted terms are rejected conservatively, including an equivalent explicit remapping. The keywords `@language`, `@direction`, `@version`, `@vocab` and `@protected` are allowed; `@base` and other keywords are not. Unknown context URLs are not dereferenced. Full JSON-LD expansion, custom aliases and interpretation of arbitrary remote context overrides are outside scope.
 - External annotation pages/lists are retained; painting-page references produce deferred results. `resolveExternal` is accepted for catalogue compatibility but never triggers networking. No resolver is implemented in Stage A.
 - HTTP(S) identifiers are supported. Raw identifiers remain in source even if transport/identity validation fails. Relative references require an explicit HTTP(S) source URL in compatibility mode; browser location and upload filename are never used as a base. URL validation is not a server-side SSRF policy.
 - Input limits default to 16 Mi UTF-16 code units, nesting depth 128 and 200,000 object/array containers. Limits are configurable; the preflight scan is iterative. There are no byte-stream/network limits because loading belongs to a later stage.
 - Multiple v2 sequences are retained. Select one using sequenceIndex (default 0). Duplicates within a sequence block annotation; the same canvas appearing in different sequences is not rejected solely for that reuse.
-- Range navigation, body cropping/SpecificResource rendering, SVG geometry, arbitrary audio/video presentation, image loading and persisted annotation round trips remain later work. Unsupported bodies and selectors are retained and reported.
+- SpecificResource painting bodies are read through their embedded source, with the selector kept on the body (`selector`); applying that selector is up to the viewer. Range navigation, SVG geometry, arbitrary audio/video presentation, image loading and persisted annotation round trips remain later work. Unsupported bodies and selectors are retained and reported.
 
 ## Verification performed for this patch
 

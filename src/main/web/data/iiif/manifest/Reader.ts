@@ -95,6 +95,10 @@ export class Reader {
     if (value !== undefined) {
       if (this.version === 3 && object(value)) {
         Object.keys(value).forEach(lang => array(value[lang]).forEach(val => add(lang, val)));
+      } else if (this.version === 3 && typeof value === 'string' && this.options.mode !== 'strict') {
+        // A common producer mistake: v3 requires a language map.
+        this.issue('TEXT_VALUE_COERCED', path);
+        add('none', value);
       } else if (this.version === 2) {
         array(value).forEach(val => {
           if (object(val)) { add(text(val['@language']) || 'none', val['@value']); }
@@ -163,6 +167,17 @@ export class Reader {
     const base: ContentBody = { raw, path, kind: 'unsupported', label: Object.create(null), services: [], options: [] };
     if (!object(raw)) { this.issue('INVALID_PAINTING_BODY', path, 'error', 'painting'); return base; }
     const type = typeOf(raw);
+    if (type === 'SpecificResource' || type === 'oa:SpecificResource') {
+      // v3 'source' / v2 'full': the body describes the source; the selector is kept as given.
+      const sourceKey = own(raw, 'source') ? 'source' : 'full';
+      if (!object(raw[sourceKey])) {
+        this.issue('UNSUPPORTED_PAINTING_BODY', path, 'warning', 'painting');
+        return Object.assign(base, { type, selector: raw.selector });
+      }
+      const inner = this.body(raw[sourceKey], `${path}/${sourceKey}`);
+      inner.selector = raw.selector;
+      return inner;
+    }
     base.type = type;
     base.label = this.language(raw.label, `${path}/label`);
     if (type === 'Choice' || type === 'oa:Choice') {
@@ -191,7 +206,10 @@ export class Reader {
     const out: Target = { raw, path, supported: true };
     let source: unknown = raw;
     let selector: unknown;
-    if (object(raw)) {
+    if (object(raw) && ['Canvas', 'sc:Canvas'].indexOf(typeOf(raw) || '') >= 0) {
+      // A reference to the whole canvas: {id, type: 'Canvas'}.
+      source = raw.id || raw['@id'];
+    } else if (object(raw)) {
       const type = typeOf(raw);
       if (type !== 'SpecificResource' && type !== 'oa:SpecificResource') {
         this.issue('UNSUPPORTED_TARGET', path, 'warning', 'painting'); out.supported = false; return out;
@@ -215,11 +233,17 @@ export class Reader {
       } else { fragment = text(selector.value); if (fragment === undefined) { out.supported = false; this.issue('INVALID_SELECTOR', `${path}/selector`, 'error', 'painting'); } }
     }
     if (fragment !== undefined) {
-      const match = /^xywh=(?:(pixel|pct):)?(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(fragment);
+      // Media Fragments: xywh=[pixel:|percent:]x,y,w,h. 'pct:' is Image API region syntax, accepted
+      // with a warning in compatibility mode because producers mix the two.
+      let match = /^xywh=(?:(pixel|percent|pct):)?(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(fragment);
+      if (match && match[1] === 'pct') {
+        if (this.options.mode === 'strict') { match = null; }
+        else { this.issue('NONSTANDARD_FRAGMENT_UNIT', path, 'warning', 'painting'); }
+      }
       if (match) {
         const rect = match.slice(2).map(Number) as [number, number, number, number];
         if (rect.every(n => isFinite(n)) && rect[2] > 0 && rect[3] > 0) {
-          out.rectangle = rect; out.unit = match[1] === 'pct' ? 'percent' : 'pixel';
+          out.rectangle = rect; out.unit = match[1] === 'percent' || match[1] === 'pct' ? 'percent' : 'pixel';
         } else { this.issue('INVALID_SELECTOR', path, 'error', 'painting'); out.supported = false; }
       } else { this.issue('UNSUPPORTED_SELECTOR', path, 'warning', 'painting'); out.supported = false; }
     }

@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Parser gaps found in the review of the iiif-manifests-component-support branch. Kept apart from catalog.json so the original expectations stay untouched. Cases with knownIssue describe the intended behaviour and are expected to fail until the parser is fixed; the runner then reports them as unexpectedly passing so the flag can be removed. Cases without knownIssue are guards that must keep passing while the gaps are fixed.",
+  "matching": "Same contract as catalog.json, plus forbiddenDiagnostics (codes that must not appear) and the extra projection fields targetUnits, manifestLabel and canvasEligibility.",
+  "cases": [
+    {
+      "id": "v3-percent-fragment-target",
+      "input": "cases/v3-percent-fragment-target/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "UNSUPPORTED_SELECTOR",
+          "INVALID_SELECTOR"
+        ],
+        "projection": {
+          "targetRectangles": [
+            [
+              10,
+              20,
+              30,
+              40
+            ]
+          ],
+          "targetUnits": [
+            "percent"
+          ],
+          "canvasEligibility": [
+            "requires-viewer-check"
+          ]
+        }
+      },
+      "fixed": "Reader.target accepts 'pct:' (Image API syntax) but Media Fragments write 'xywh=percent:'."
+    },
+    {
+      "id": "v2-percent-fragment-target",
+      "input": "cases/v2-percent-fragment-target/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 2,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "UNSUPPORTED_SELECTOR",
+          "INVALID_SELECTOR"
+        ],
+        "projection": {
+          "targetRectangles": [
+            [
+              10,
+              20,
+              30,
+              40
+            ]
+          ],
+          "targetUnits": [
+            "percent"
+          ]
+        }
+      },
+      "fixed": "Same 'percent:' prefix gap for a v2 'on' target."
+    },
+    {
+      "id": "v3-percent-fragment-selector",
+      "input": "cases/v3-percent-fragment-selector/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "UNSUPPORTED_SELECTOR",
+          "INVALID_SELECTOR"
+        ],
+        "projection": {
+          "targetRectangles": [
+            [
+              10,
+              20,
+              30,
+              40
+            ]
+          ],
+          "targetUnits": [
+            "percent"
+          ]
+        }
+      },
+      "fixed": "Same 'percent:' prefix gap inside a FragmentSelector value."
+    },
+    {
+      "id": "v3-specific-resource-body",
+      "input": "cases/v3-specific-resource-body/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "UNSUPPORTED_PAINTING_BODY"
+        ],
+        "projection": {
+          "imageDimensions": [
+            {
+              "width": 1000,
+              "height": 800
+            }
+          ],
+          "serviceIds": [
+            "https://fixtures.example.org/image"
+          ],
+          "serviceVersions": [
+            3
+          ]
+        }
+      },
+      "fixed": "A SpecificResource body (the v3 way to crop an image) is reported as UNSUPPORTED_PAINTING_BODY, which blocks the canvas. The source image, its size and its image service should be read; how the selector is modelled is left to the fix."
+    },
+    {
+      "id": "v3-canvas-object-target",
+      "input": "cases/v3-canvas-object-target/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "UNSUPPORTED_TARGET",
+          "INVALID_TARGET"
+        ],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ],
+          "canvasEligibility": [
+            "requires-viewer-check"
+          ]
+        }
+      },
+      "fixed": "A target given as a Canvas reference object ({id, type: 'Canvas'}) is reported as UNSUPPORTED_TARGET and blocks the canvas."
+    },
+    {
+      "id": "v3-inline-context-language",
+      "input": "cases/v3-inline-context-language/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "CORE_TERM_REDEFINED"
+        ]
+      },
+      "fixed": "checkContexts treats every '@' keyword in an inline context as a core-term redefinition, so a harmless {\"@language\": \"en\"} rejects the whole manifest."
+    },
+    {
+      "id": "v3-duplicate-key-in-metadata",
+      "input": "cases/v3-duplicate-key-in-metadata/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [
+          {
+            "code": "DUPLICATE_JSON_KEY",
+            "severity": "warning"
+          }
+        ],
+        "projection": {
+          "canvasIds": [
+            "https://fixtures.example.org/canvas/1"
+          ]
+        }
+      },
+      "fixed": "One duplicate key inside a metadata entry rejects the whole manifest. In compatibility mode it should be a warning, keeping the last value as JSON.parse does."
+    },
+    {
+      "id": "v3-duplicate-key-in-metadata-strict",
+      "input": "cases/v3-duplicate-key-in-metadata/input.json",
+      "options": {
+        "mode": "strict"
+      },
+      "notes": "Guard: relaxing the duplicate-key rule for compatibility mode must not relax strict mode.",
+      "expected": {
+        "status": "rejected",
+        "presentationVersion": null,
+        "canvasCount": null,
+        "diagnostics": [
+          {
+            "code": "DUPLICATE_JSON_KEY",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "id": "v3-string-label",
+      "input": "cases/v3-string-label/input.json",
+      "options": {
+        "mode": "compatibility"
+      },
+      "expected": {
+        "status": "accepted",
+        "presentationVersion": 3,
+        "canvasCount": 1,
+        "diagnostics": [],
+        "forbiddenDiagnostics": [
+          "MISSING_LABEL"
+        ],
+        "projection": {
+          "manifestLabel": {
+            "none": [
+              "Plain string label"
+            ]
+          }
+        }
+      },
+      "fixed": "A v3 label given as a plain string is dropped and replaced with 'Untitled manifest'. Compatibility mode should keep it as {none: [label]} (with a warning of the fix's choosing)."
+    }
+  ]
+}

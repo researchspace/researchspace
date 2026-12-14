@@ -44,6 +44,11 @@ export interface ContentBody extends SourceNode {
   format?: string;
   services: ImageService[];
   options: ContentBody[];
+  /**
+   * Set when the painting body is a SpecificResource (e.g. a cropped image): the body then
+   * describes its source, and this holds the SpecificResource's selector as given.
+   */
+  selector?: unknown;
 }
 export interface Target extends SourceNode {
   canvasId?: string;

@@ -38,12 +38,18 @@ function project(result) {
     sequenceCount:m.sequences.length,paintingCount:paintings.length,
     choiceOptionCount:paintings.flatMap(p=>p.bodies).filter(b=>b.kind==='choice').reduce((n,b)=>n+b.options.length,0),
     targetRectangles:paintings.flatMap(p=>p.targets).filter(t=>t.rectangle).map(t=>t.rectangle),
+    targetUnits:paintings.flatMap(p=>p.targets).filter(t=>t.rectangle).map(t=>t.unit),
+    manifestLabel:m.label,
+    canvasEligibility:m.canvases.map(c=>c.annotationEligibility),
   };
 }
 function run(parse) {
   const fixtures=path.join(__dirname,'fixtures');
   const catalog=JSON.parse(fs.readFileSync(path.join(fixtures,'catalog.json'),'utf8'));
+  const gapDir=path.join(fixtures,'gaps');
+  const gapCatalog=JSON.parse(fs.readFileSync(path.join(gapDir,'catalog.json'),'utf8'));
   const results=[];const parsed=new Map();let requests=[];let failures=0;let extras=0;
+  const known=[];const unexpectedPasses=[];
   const originalFetch=global.fetch;const originalXhr=global.XMLHttpRequest;
   global.fetch=(...args)=>{requests.push(String(args[0]));throw new Error('Network forbidden during pure parsing');};
   global.XMLHttpRequest=function(){requests.push('XMLHttpRequest');throw new Error('Network forbidden');};
@@ -55,27 +61,39 @@ function run(parse) {
     catch(e){failures++;console.error('FAIL '+name+'\n'+e.stack);}
   };
   try {
-    for (const c of catalog.cases) {
+    const runCase=(c,dir,label)=>{
       requests=[];
-      check(c.id,()=>{
-        const input=fs.readFileSync(path.join(fixtures,c.input),'utf8');
+      const body=()=>{
+        const input=fs.readFileSync(path.join(dir,c.input),'utf8');
         const started=performance.now();const result=parse(input,c.options);const elapsedMs=performance.now()-started;
         parsed.set(c.id,result);
         const actual={id:c.id,status:result.status,presentationVersion:result.presentationVersion || null,
           canvasCount:result.manifest ? result.manifest.canvases.length : null,diagnostics:result.diagnostics,
           networkDuringPureParse:[...requests],projection:project(result),elapsedMs};
         results.push(actual);
-        assert.equal(actual.status,c.expected.status,'status');
+        assert.equal(actual.status,c.expected.status,`status: expected ${c.expected.status}, got ${actual.status} (${actual.diagnostics.filter(d=>d.severity==='error').map(d=>d.code).join(', ')||'no errors'})`);
         if(actual.status!=='rejected') assert.equal(actual.presentationVersion,c.expected.presentationVersion,'version');
         if(c.expected.canvasCount!==null) assert.equal(actual.canvasCount,c.expected.canvasCount,'canvas count');
-        c.expected.diagnostics.forEach(d=>assert(actual.diagnostics.some(a=>Object.keys(d).every(k=>a[k]===d[k])),JSON.stringify(d)));
+        c.expected.diagnostics.forEach(d=>assert(actual.diagnostics.some(a=>Object.keys(d).every(k=>a[k]===d[k])),'missing diagnostic '+JSON.stringify(d)));
+        (c.expected.forbiddenDiagnostics||[]).forEach(code=>{
+          const hit=actual.diagnostics.find(a=>a.code===code);
+          assert(!hit,'forbidden diagnostic '+JSON.stringify(hit));
+        });
         subset(c.expected.projection || {},actual.projection,'projection');
         assert.deepEqual(requests,[],'Network attempts');assert.equal(result.rawText,input);
         if(result.raw!==undefined) assert.deepEqual(result.raw,JSON.parse(input),'original source preservation');
         assert.equal(Object.prototype.polluted,undefined);
         if(result.status==='accepted') assert(!result.diagnostics.some(d=>d.severity==='error'),'Accepted model contains errors');
-      });
-    }
+      };
+      if(!c.knownIssue){check(label,body);return;}
+      // Known issue: the case states the intended behaviour and is expected to fail until fixed.
+      try{body();}
+      catch(e){known.push({id:label,issue:c.knownIssue,reason:String(e.message).split('\n')[0]});return;}
+      failures++;unexpectedPasses.push(label);
+      console.error('UNEXPECTED PASS '+label+': the known issue looks fixed; remove its knownIssue flag in fixtures/gaps/catalog.json.');
+    };
+    for (const c of catalog.cases) runCase(c,fixtures,c.id);
+    for (const c of gapCatalog.cases) runCase(c,gapDir,'gaps/'+c.id);
     const p=id=>parsed.get(id);
     const baseline=v=>JSON.parse(fs.readFileSync(path.join(fixtures,`cases/v${v}-minimal-service/input.json`),'utf8'));
     const mutate=(v,fn,options)=>{const d=baseline(v);fn(d);return parse(JSON.stringify(d),options);};
@@ -93,8 +111,13 @@ function run(parse) {
     transports.forEach((t,i)=>Object.assign(t,originalTransport[i]));
   }
   const output=process.env.IIIF_TEST_RESULTS;
-  if(output) fs.writeFileSync(output,JSON.stringify({fixtureCount:catalog.cases.length,additionalChecks:extras,failures,results},null,2)+'\n');
-  console.log(`${catalog.cases.length} fixture executions; ${extras} additional checks passed; ${failures} failures.`);
+  if(output) fs.writeFileSync(output,JSON.stringify({fixtureCount:catalog.cases.length,gapCaseCount:gapCatalog.cases.length,additionalChecks:extras,failures,knownIssues:known,unexpectedPasses,results},null,2)+'\n');
+  const gapGuards=gapCatalog.cases.length-known.length-unexpectedPasses.length;
+  console.log(`${catalog.cases.length} fixture executions; ${gapCatalog.cases.length} gap cases (${gapGuards} guards); ${extras} additional checks passed; ${failures} failures.`);
+  if(known.length){
+    console.log(`${known.length} known issues (expected to fail until fixed):`);
+    known.forEach(k=>console.log(`  - ${k.id}: ${k.reason}`));
+  }
   const stress=results.find(r=>r.id==='v3-large-2000-canvases');if(stress)console.log(`2000-canvas parse: ${stress.elapsedMs.toFixed(1)} ms (informational).`);
   if(failures)process.exitCode=1;
 }

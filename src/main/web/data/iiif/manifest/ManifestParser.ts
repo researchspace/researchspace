@@ -12,6 +12,9 @@ const CORE_TERMS = new Set([
   'attribution', 'annotations', 'otherContent', 'default', 'item', 'format',
 ]);
 
+/** JSON-LD keywords that do not change how the compact IIIF terms above are interpreted. */
+const HARMLESS_KEYWORDS = new Set(['@language', '@direction', '@version', '@vocab', '@protected']);
+
 /**
  * Synchronous parse of compact Presentation 2/3 JSON. Does not perform JSON-LD expansion,
  * rendering, network requests, RDF writes, or annotation-coordinate conversion.
@@ -19,6 +22,7 @@ const CORE_TERMS = new Set([
 export function parseManifest(rawText: string, options: ParseOptions = {}): ManifestParseResult {
   const result: ManifestParseResult = { status: 'rejected', rawText, diagnostics: [] };
   const decoded = readJson(rawText, options);
+  result.diagnostics.push(...decoded.warnings);
   if (decoded.diagnostic) { result.diagnostics.push(decoded.diagnostic); return result; }
   result.raw = decoded.raw;
   if (!object(decoded.raw)) {
@@ -93,7 +97,7 @@ function checkContexts(root: JsonObject, reader: Reader): boolean {
         contexts.forEach((context, i) => {
           if (!object(context)) { return; }
           Object.keys(context).forEach(term => {
-            if (CORE_TERMS.has(term) || term[0] === '@' || term === 'sc' || term === 'oa' || term === 'dctypes') {
+            if (CORE_TERMS.has(term) || (term[0] === '@' && !HARMLESS_KEYWORDS.has(term)) || term === 'sc' || term === 'oa' || term === 'dctypes') {
               const path = `${entry.path}/@context${Array.isArray(obj['@context']) ? '/' + i : ''}/${escapePointer(term)}`;
               reader.issue('CORE_TERM_REDEFINED', path, 'error'); valid = false;
             }

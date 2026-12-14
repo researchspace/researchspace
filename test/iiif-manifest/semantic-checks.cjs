@@ -115,10 +115,43 @@ module.exports=({assert,extra,p,mutate,parse,baseline,leafBodies})=>{
     const r=mutate(3,d=>d.items[0]['@id']='https://fixtures.example.org/other');
     assert.equal(r.status,'partial');assert(has(r,'CONFLICTING_IDENTIFIERS'));assert.equal(first(r).id,undefined);
   });
+  // Originally exercised with a SpecificResource body; those are now read through their source
+  // (gaps/v3-specific-resource-body), so a TextualBody keeps this check on an unsupported inline body.
   extra('unsupported inline resource need not have an ID',()=>{
-    const r=mutate(3,d=>d.items[0].items[0].items[0].body={type:'SpecificResource',source:{id:'https://fixtures.example.org/crop.jpg',type:'Image'},selector:{type:'FragmentSelector',value:'xywh=0,0,100,100'}});
+    const r=mutate(3,d=>d.items[0].items[0].items[0].body={type:'TextualBody',value:'Painted text',format:'text/plain'});
     assert.equal(r.status,'accepted');assert(has(r,'UNSUPPORTED_PAINTING_BODY'));
     assert(!has(r,'MISSING_BODY_ID'));assert.equal(first(r).annotationEligibility,'blocked');
+  });
+  extra('SpecificResource body is read through its source and keeps its selector',()=>{
+    const selector={type:'FragmentSelector',value:'xywh=0,0,100,100'};
+    const r=mutate(3,d=>d.items[0].items[0].items[0].body={type:'SpecificResource',source:{id:'https://fixtures.example.org/crop.jpg',type:'Image'},selector});
+    const body=first(r).paintings[0].bodies[0];
+    assert.equal(r.status,'accepted');assert(!has(r,'UNSUPPORTED_PAINTING_BODY'));assert(!has(r,'MISSING_BODY_ID'));
+    assert.equal(body.kind,'image');assert.equal(body.id,'https://fixtures.example.org/crop.jpg');assert.deepEqual(body.selector,selector);
+  });
+  extra('SpecificResource body without an embedded source stays unsupported',()=>{
+    const r=mutate(3,d=>d.items[0].items[0].items[0].body={type:'SpecificResource',source:'https://fixtures.example.org/crop.jpg'});
+    assert(has(r,'UNSUPPORTED_PAINTING_BODY'));assert.equal(first(r).annotationEligibility,'blocked');
+  });
+  extra('pct: fragments are accepted with a warning, and refused in strict mode',()=>{
+    const set=f=>d=>d.items[0].items[0].items[0].target='https://fixtures.example.org/canvas/1'+f;
+    const loose=mutate(3,set('#xywh=pct:10,20,30,40'));
+    assert(has(loose,'NONSTANDARD_FRAGMENT_UNIT'));assert.equal(first(loose).paintings[0].targets[0].unit,'percent');
+    const strict=mutate(3,set('#xywh=pct:10,20,30,40'),{mode:'strict'});
+    assert(has(strict,'UNSUPPORTED_SELECTOR'));
+  });
+  extra('v3 string labels are refused in strict mode',()=>{
+    const r=mutate(3,d=>d.label='Plain',{mode:'strict'});
+    assert(has(r,'INVALID_TEXT_VALUE'));assert(!has(r,'TEXT_VALUE_COERCED'));
+  });
+  extra('structural duplicate keys are still fatal in compatibility mode',()=>{
+    const text=JSON.stringify(baseline(3)).replace('"width":1000','"width":1000,"width":2000');
+    assert.notEqual(text,JSON.stringify(baseline(3)),'duplicate injected');
+    assert.equal(parse(text,{mode:'compatibility'}).status,'rejected');
+  });
+  extra('inline contexts may still not set @base',()=>{
+    const r=mutate(3,d=>d['@context']=['http://iiif.io/api/presentation/3/context.json',{'@base':'https://elsewhere.example.org/'}]);
+    assert.equal(r.status,'rejected');assert(has(r,'CORE_TERM_REDEFINED'));
   });
   extra('2000 canvases retained in order',()=>{
     const cs=p('v3-large-2000-canvases').manifest.canvases;assert.equal(cs.length,2000);

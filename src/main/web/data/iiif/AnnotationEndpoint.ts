@@ -21,9 +21,11 @@ import * as Kefir from 'kefir';
 import * as React from 'react';
 
 import { Rdf } from 'platform/api/rdf';
+import { trigger } from 'platform/api/events';
 import { addNotification } from 'platform/components/ui/notification';
+import { FormResourceChanged } from 'platform/components/forms/FormEvents';
 
-import { LdpRegionService, OARegionAnnotation } from './LDPImageRegionService';
+import { LdpRegionService, OARegionAnnotation, RegionChange } from './LDPImageRegionService';
 
 import { ImageOrRegionInfo } from './ImageAnnotationService';
 
@@ -38,8 +40,19 @@ export interface AnnotationEndpoint {
 
 export type ImagesInfoByIri = Map<string, ImageOrRegionInfo>;
 
-/** Tells the user which resources represented by a relabelled region were renamed with it. */
-function notifyRenamed(labels: string[]) {
+/**
+ * After a region was saved in the viewer (created, edited or deleted): the forms showing the region or
+ * a resource linked to it reload (unless they have unsaved changes), and the user is told which
+ * resources were renamed with the region.
+ */
+function onRegionSaved(change: RegionChange) {
+  change.related.forEach((iri) =>
+    trigger({ eventType: FormResourceChanged, source: 'image-region-editor', data: { iri } })
+  );
+  if (change.renamed.length === 0) {
+    return;
+  }
+  const labels = change.renamed.map((resource) => resource.label);
   addNotification({
     level: 'info',
     title: labels.length === 1 ? 'Connected resource renamed' : `${labels.length} connected resources renamed`,
@@ -74,15 +87,15 @@ export class LdpAnnotationEndpoint implements AnnotationEndpoint {
   }
 
   create(annotation: OARegionAnnotation) {
-    return LdpRegionService.addRegion({ annotation });
+    return LdpRegionService.addRegion({ annotation }, onRegionSaved);
   }
 
   update(annotation: OARegionAnnotation) {
     const id = Rdf.iri(annotation['@id']);
-    return LdpRegionService.updateRegion(id, { annotation }, notifyRenamed);
+    return LdpRegionService.updateRegion(id, { annotation }, onRegionSaved);
   }
 
   remove(annotation: OARegionAnnotation) {
-    return LdpRegionService.deleteRegion(Rdf.iri(annotation['@id'])) as Kefir.Property<any>;
+    return LdpRegionService.deleteRegion(Rdf.iri(annotation['@id']), onRegionSaved) as Kefir.Property<any>;
   }
 }

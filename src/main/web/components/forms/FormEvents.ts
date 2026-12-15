@@ -80,7 +80,24 @@ export interface FormEventData {
   /**
    * Triggers save action on the current form
    */
-  'Form.Save': { }
+  'Form.Save': { };
+
+  /**
+   * Reloads the values of the current form from the store, e.g. after another
+   * component changed the resource. Ignored while the form has unsaved changes,
+   * so that they are not lost. Saving the form then keeps the other changes with
+   * SPARQL persistence, which writes only what changed in the form; LDP
+   * persistence rewrites the whole resource, so it would overwrite them.
+   */
+  'Form.Reload': { };
+
+  /**
+   * Another component changed this resource (e.g. the image viewer renamed the resources an image
+   * region represents): every form showing it reloads, as with Form.Reload, unless it has unsaved
+   * changes or contains an image viewer (which reloading would reload too). Sent to all forms,
+   * without targets.
+   */
+  'Form.ResourceChanged': { iri: string };
 }
 const event: EventMaker<FormEventData> = EventMaker;
 
@@ -95,3 +112,5 @@ export const FormLoadFailed = event('Form.LoadFailed');
 
 export const FormRemoveResource = event('Form.RemoveResource');
 export const FormSave = event('Form.Save');
+export const FormReload = event('Form.Reload');
+export const FormResourceChanged = event('Form.ResourceChanged');

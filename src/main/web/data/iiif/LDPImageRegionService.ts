@@ -26,6 +26,7 @@ import { Rdf } from 'platform/api/rdf';
 import * as JsonLd from 'platform/api/rdf/formats/JsonLd';
 import { SparqlClient, SparqlUtil } from 'platform/api/sparql';
 import { LdpService } from 'platform/api/services/ldp';
+import { invalidateCacheForResource } from 'platform/api/services/cache';
 
 import * as Forms from 'platform/components/forms';
 import { SparqlPersistence } from 'platform/components/forms/persistence/SparqlPersistence';
@@ -242,6 +243,20 @@ export function representedEntities(semantic: SemanticAnnotation | undefined): s
   }
 }
 
+/**
+ * The resources whose records show what a region saved: the region, every resource created for it,
+ * and the resources of its context (examination, activity, object, sample), which list those created.
+ */
+export function regionRelatedResources(region: Rdf.Iri, semantic: SemanticAnnotation | undefined): string[] {
+  const entities = (semantic && semantic.entities) || {};
+  const context = (semantic && semantic.context) || {};
+  const contextIris = Object.keys(context)
+    .filter((key) => /Iri$/.test(key) && key !== 'annotationType')
+    .map((key) => context[key]);
+  return _.uniq([region.value, ...Object.keys(entities).map((role) => (entities as any)[role]), ...contextIris])
+    .filter((iri): iri is string => typeof iri === 'string' && /^https?:\/\//.test(iri));
+}
+
 /** The label of each resource created for the region, from the region's label. */
 export function entityLabels(semantic: SemanticAnnotation, label: string): { [iri: string]: string } {
   const entities = semantic.entities || {};
@@ -376,21 +391,44 @@ export function entityCreationModel(annotation: OARegionAnnotation): Forms.Compo
 
 const PRIMARY_APPELLATION_TYPE = 'http://www.researchspace.org/resource/system/vocab/resource_type/primary_appellation';
 
+/** A resource renamed with its region. */
+export interface RenamedResource {
+  iri: string;
+  label: string;
+}
+
+/** What saving a region (created, edited or deleted in the viewer) changed. */
+export interface RegionChange {
+  region: Rdf.Iri;
+  /** the resources whose records show what changed (see regionRelatedResources) */
+  related: string[];
+  /** the resources renamed with the region */
+  renamed: RenamedResource[];
+}
+
 /**
  * Renames the resources created for a region, after its label changed: the primary appellation of
- * each one that still exists, in whichever graph it is. Gives the new labels of those renamed.
+ * each one that still exists, in whichever graph it is. Gives those renamed, with their new labels.
+ * The labels the platform cached for them are invalidated, so that pages show the new ones (the
+ * update goes to the SPARQL endpoint, which, unlike form and LDP saves, leaves the caches as they are).
  */
-export function renameSemanticEntities(semantic: SemanticAnnotation | undefined, label: string): Kefir.Property<string[]> {
+export function renameSemanticEntities(
+  semantic: SemanticAnnotation | undefined,
+  label: string
+): Kefir.Property<RenamedResource[]> {
   if (!semantic || !semantic.entities) {
-    return Kefir.constant([]);
+    return Kefir.constant<RenamedResource[]>([]);
   }
   const labels = entityLabels(semantic, label);
   const iris = Object.keys(labels);
   if (iris.length === 0) {
-    return Kefir.constant([]);
+    return Kefir.constant<RenamedResource[]>([]);
   }
   const values = iris.map((iri) => `(<${iri}> ${JSON.stringify(labels[iri])})`).join(' ');
+  // Blazegraph: keep the written join order (from the few entities to their labels); its optimizer
+  // otherwise starts from every primary appellation and the lookup takes seconds instead of milliseconds
   const where = `
+    <http://www.bigdata.com/queryHints#Query> <http://www.bigdata.com/queryHints#optimizer> "None" .
     VALUES (?entity ?newLabel) { ${values} }
     ?entity <http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by> ?appellation .
     ?appellation <http://www.cidoc-crm.org/cidoc-crm/P2_has_type> <${PRIMARY_APPELLATION_TYPE}> .
@@ -399,14 +437,27 @@ export function renameSemanticEntities(semantic: SemanticAnnotation | undefined,
   const context = { context: { repository: 'default' } };
   return SparqlClient.select(`SELECT DISTINCT ?entity ?newLabel WHERE { ${where} }`, context)
     .flatMap((result) => {
-      const renamed = result.results.bindings.map((b) => b['newLabel'].value);
+      const renamed: RenamedResource[] = result.results.bindings.map((b) => ({
+        iri: b['entity'].value,
+        label: b['newLabel'].value,
+      }));
       if (renamed.length === 0) {
         return Kefir.constant(renamed);
       }
       const update = `DELETE { GRAPH ?graph { ?appellation <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> ?oldLabel . } }
         INSERT { GRAPH ?graph { ?appellation <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> ?newLabel . } }
         WHERE { ${where} }`;
-      return SparqlClient.executeSparqlUpdate(update, context).map(() => renamed);
+      return SparqlClient.executeSparqlUpdate(update, context)
+        .flatMap(() =>
+          Kefir.combine(
+            renamed.map((resource) =>
+              invalidateCacheForResource(Rdf.iri(resource.iri))
+                // without the permission to invalidate caches, the labels are shown once the cache expires
+                .flatMapErrors(() => Kefir.constant(''))
+            )
+          )
+        )
+        .map(() => renamed);
     })
     .toProperty();
 }
@@ -504,7 +555,7 @@ export function modelForUpdate(annotation: OARegionAnnotation, initialModel: For
 export class LdpRegionServiceClass extends LdpService {
   private readonly persistence = new Forms.LdpPersistence({ type: 'ldp', repository: 'default' });
   // the resources a region represents are saved as their forms save them
-  private readonly entityPersistence = new SparqlPersistence({
+  private readonly resourcePersistence = new SparqlPersistence({
     type: 'sparql',
     repository: 'default',
     targetInsertGraphIri: 'http://www.researchspace.org/resource/g/data',
@@ -515,48 +566,58 @@ export class LdpRegionServiceClass extends LdpService {
   }
 
   /**
-   * Add new annotation
+   * Saves a new region, after the resources it represents; then calls onSaved with what it changed.
    */
-  public addRegion(region: Region): Kefir.Property<Rdf.Iri> {
+  public addRegion(region: Region, onSaved?: (change: RegionChange) => void): Kefir.Property<Rdf.Iri> {
     return withSampledObject(region.annotation)
       .map(withSemanticEntities)
       .flatMap<Rdf.Iri>((annotation) => {
         let currentModel: Forms.CompositeValue;
-        let entitiesModel: Forms.CompositeValue | undefined;
         try {
           currentModel = convertAnnotationToCompositeValue(annotation);
-          entitiesModel = entityCreationModel(annotation);
         } catch (error) {
           // reported to Mirador's onError, instead of a region shown but never saved
           return Kefir.constantError<any>(error);
         }
-        // the resources the region represents first, as their forms create them; then the region
-        const creatingEntities = entitiesModel
-          ? this.entityPersistence.persist(Forms.FieldValue.empty, entitiesModel)
-          : Kefir.constant<void>(undefined);
-        return creatingEntities
+        // the resources the region represents first, then the region that links to them
+        return this.saveRepresentedResources(annotation)
           .flatMap(() => this.persistence.persist(Forms.FieldValue.empty, currentModel))
-          .map(() => currentModel.subject);
+          .map(() => {
+            const regionIri = currentModel.subject;
+            if (onSaved) {
+              onSaved({
+                region: regionIri,
+                related: regionRelatedResources(regionIri, annotation.semanticAnnotation),
+                renamed: [],
+              });
+            }
+            return regionIri;
+          });
       })
       .toProperty();
   }
 
   /**
    * Saves an edited region: only the region and its links (the resources it represents are edited in
-   * their forms). When its label changed, renames those resources too; onRenamed gets their new labels.
+   * their forms). When its label changed, renames those resources too. Then calls onSaved with what
+   * it changed.
    */
   public updateRegion(
     annotationIri: Rdf.Iri,
     region: Region,
-    onRenamed?: (labels: string[]) => void
+    onSaved?: (change: RegionChange) => void
   ): Kefir.Property<Rdf.Iri> {
     return this.isOldRegion(annotationIri)
       .flatMap((isOldRegion) => {
         if (isOldRegion) {
           const currentModel = convertAnnotationToCompositeValue(region.annotation);
-          return this.deleteResource(annotationIri).flatMap(() => {
-            return this.persistence.persist(Forms.FieldValue.empty, currentModel);
-          });
+          return this.deleteResource(annotationIri)
+            .flatMap(() => this.persistence.persist(Forms.FieldValue.empty, currentModel))
+            .map(() => {
+              if (onSaved) {
+                onSaved({ region: annotationIri, related: [annotationIri.value], renamed: [] });
+              }
+            });
         }
         return fetchInitialAnnotationModel(annotationIri).flatMap((initialModel) => {
           let currentModel: Forms.CompositeValue;
@@ -569,20 +630,50 @@ export class LdpRegionServiceClass extends LdpService {
           const oldLabel = regionLabel(initialModel);
           const textResource = getAnnotationTextResource(region.annotation);
           const newLabel = annotationPlainText(textResource ? textResource.chars : '');
-          const renaming = oldLabel !== undefined && newLabel !== oldLabel
-            ? renameSemanticEntities(storedSemanticAnnotation(initialModel), newLabel)
-            : Kefir.constant<string[]>([]);
+          const stored = storedSemanticAnnotation(initialModel);
+          const relabelled = oldLabel !== undefined && newLabel !== oldLabel;
+          const renaming = relabelled
+            ? renameSemanticEntities(stored, newLabel)
+            : Kefir.constant<RenamedResource[]>([]);
           return this.persistence.persist(initialModel, currentModel)
+            .flatMap(() => this.saveRepresentedResources({ ...region.annotation, semanticAnnotation: stored }))
             .flatMap(() => renaming)
             .map((renamed) => {
-              if (renamed.length > 0 && onRenamed) {
-                onRenamed(renamed);
+              if (onSaved) {
+                const semantic = storedSemanticAnnotation(currentModel) || stored;
+                onSaved({ region: annotationIri, related: regionRelatedResources(annotationIri, semantic), renamed });
               }
             });
         });
       })
       .map(() => {
         return annotationIri;
+      })
+      .toProperty();
+  }
+
+  /**
+   * Saves the resources a region represents (types, labels, links to the object, examination or
+   * activity), as their forms create them: once, when they do not exist yet. The region records their
+   * IRIs when it is created; saving it, created or edited, saves them if they are not in the store.
+   */
+  private saveRepresentedResources(annotation: OARegionAnnotation): Kefir.Property<void> {
+    const semantic = annotation.semanticAnnotation;
+    const entities = semantic && semantic.entities;
+    const iris = entities ? Object.keys(entities).map((role) => (entities as any)[role]).filter(Boolean) : [];
+    if (iris.length === 0) {
+      return Kefir.constant<void>(undefined);
+    }
+    const existing = `SELECT ?entity WHERE {
+      VALUES ?entity { ${iris.map((iri) => `<${iri}>`).join(' ')} }
+      ?entity a ?type .
+    } LIMIT 1`;
+    return SparqlClient.select(existing, { context: { repository: 'default' } })
+      .flatMap((result) => {
+        const model = result.results.bindings.length === 0 ? entityCreationModel(annotation) : undefined;
+        return model
+          ? this.resourcePersistence.persist(Forms.FieldValue.empty, model)
+          : Kefir.constant<void>(undefined);
       })
       .toProperty();
   }
@@ -699,14 +790,29 @@ CONSTRUCT {
     });
   }
 
-  deleteRegion(annotationIri: Rdf.Iri) {
+  /**
+   * Deletes a region, which leaves the resources it represents; then calls onSaved with what it
+   * changed (their links to the region are gone).
+   */
+  deleteRegion(annotationIri: Rdf.Iri, onSaved?: (change: RegionChange) => void) {
     return this.isOldRegion(annotationIri)
       .flatMap((isOldRegion) => {
         if (isOldRegion) {
-          return this.deleteResource(annotationIri);
+          return this.deleteResource(annotationIri).map(() => {
+            if (onSaved) {
+              onSaved({ region: annotationIri, related: [], renamed: [] });
+            }
+          });
         }
         return fetchInitialAnnotationModel(annotationIri).flatMap((annotationModel) =>
-          this.persistence.persist(annotationModel, Forms.FieldValue.empty)
+          this.persistence.persist(annotationModel, Forms.FieldValue.empty).map(() => {
+            if (onSaved) {
+              // not the region itself: there is nothing left to show
+              const related = regionRelatedResources(annotationIri, storedSemanticAnnotation(annotationModel))
+                .filter((iri) => iri !== annotationIri.value);
+              onSaved({ region: annotationIri, related, renamed: [] });
+            }
+          })
         );
       })
       .toProperty();

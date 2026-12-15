@@ -15,7 +15,7 @@ import { LdpPersistence, RawSparqlPersistence } from 'platform/components/forms'
 import {
   OARegionAnnotation, SemanticAnnotation, convertAnnotationToCompositeValue, storedSemanticAnnotation,
   semanticAnnotationKind, measuredByMode, annotationPlainText, modelForUpdate, mintSemanticEntities,
-  withSemanticEntities, entityCreationModel, entityLabels, representedEntities,
+  withSemanticEntities, entityCreationModel, entityLabels, representedEntities, regionRelatedResources,
 } from 'platform/data/iiif/LDPImageRegionService';
 import { computeDisplayedRegionWithMargin } from 'platform/components/iiif/RegionFraming';
 import {
@@ -150,6 +150,21 @@ describe('Image region semantic annotations', () => {
     expect(labels[semantic.entities.feature]).to.equal('Physical Feature: Spot 1');
     const mark = withSemanticEntities(annotation('x', { mode: { id: 'm', label: 'Mark', iri: `${CRM}E37_Mark` }, context: {} })).semanticAnnotation;
     expect(entityLabels(mark, 'Stamp')[mark.entities.visualItem]).to.equal('Mark: Stamp');
+  });
+
+  it('tells whose records show what a region saved: the region, its resources and its context', () => {
+    const context = {
+      examinationIri: 'http://example.com/examination/1',
+      objectIri: 'http://example.com/object/1',
+      activityIri: 'http://example.com/examination/1',
+      annotationType: 'http://www.cidoc-crm.org/extensions/crmsci/S27_Observation',
+    };
+    const semantic = withSemanticEntities(annotation('x', { mode: XRF_FEATURE, context })).semanticAnnotation;
+    expect(regionRelatedResources(Rdf.iri(REGION), semantic)).to.have.members([
+      REGION, semantic.entities.measurement, semantic.entities.feature,
+      'http://example.com/examination/1', 'http://example.com/object/1',
+    ]);
+    expect(regionRelatedResources(Rdf.iri(REGION), undefined), 'a plain region').to.deep.equal([REGION]);
   });
 
   it('keeps in the region only the region, its context and its links to what it represents', () => {

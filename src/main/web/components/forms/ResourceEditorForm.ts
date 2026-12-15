@@ -19,6 +19,7 @@
  */
 
 import { Props, ReactNode, Children, cloneElement, MouseEvent, createElement } from 'react';
+import { findDOMNode } from 'react-dom';
 import * as Kefir from 'kefir';
 import { uniqBy } from 'lodash';
 import * as fileSaver from 'file-saver';
@@ -195,6 +196,14 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
 
       this.cancellation.map(
         listen({
+          eventType: FormEvents.FormResourceChanged,
+        })
+      ).observe({
+        value: (event) => this.reloadIfShowing(event.data && event.data.iri),
+      });
+
+      this.cancellation.map(
+        listen({
           eventType: TabsEvents.TabSelected,
         })
       ).observe({
@@ -224,6 +233,29 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
     }
     this.initialState = undefined;
     this.setState((state) => ({ model: undefined, modelState: undefined, formKey: (state.formKey || 0) + 1 }));
+  }
+
+  /**
+   * Reloads the form (see reload) if it shows this resource, unless it contains an image viewer:
+   * reloading mounts the form again, and with it the viewer, which shows its own changes (e.g. an
+   * examination form with the viewer its regions are drawn in).
+   */
+  public reloadIfShowing(iri: string | undefined) {
+    const subject = this.initialState && this.initialState.model && this.initialState.model.subject;
+    if (iri && subject && subject.value === iri && !this.containsImageViewer()) {
+      this.reload();
+    }
+  }
+
+  /** Whether an image viewer (ImageRegionEditor, Mirador) is rendered in the form. */
+  private containsImageViewer(): boolean {
+    let node: Element | Text | null = null;
+    try {
+      node = findDOMNode(this);
+    } catch (error) {
+      // not mounted
+    }
+    return node instanceof Element && node.querySelector('.researchspace-mirador') !== null;
   }
 
   /** Whether the user changed, added or removed a value of the form since it was loaded or saved. */

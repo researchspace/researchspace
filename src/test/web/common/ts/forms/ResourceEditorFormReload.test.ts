@@ -98,6 +98,27 @@ describe('ResourceEditorForm reload', () => {
     expect(localeStorageTabs.getTabKeyBySource('record-tabs')).to.equal('metadata');
   });
 
+  it('reloads when another component changed the resource it shows, not another one', () => {
+    showing(loaded);
+    form.reloadIfShowing('http://example.com/other');
+    expect(setState.called, 'another resource').to.equal(false);
+    form.reloadIfShowing('http://example.com/record');
+    expect(setState.calledOnce, 'its resource').to.equal(true);
+  });
+
+  it('keeps a form with an image viewer in it, which reloading would reload too', () => {
+    showing(loaded);
+    sinon.stub(form as any, 'containsImageViewer').returns(true);
+    form.reloadIfShowing('http://example.com/record');
+    expect(setState.called).to.equal(false);
+  });
+
+  it('keeps unsaved changes when another component changed the resource', () => {
+    showing(model({ label: ['Berlin, capital'], type: ['place'] }));
+    form.reloadIfShowing('http://example.com/record');
+    expect(setState.called).to.equal(false);
+  });
+
   it('does nothing before the form is loaded or while it is saved', () => {
     form.reload();
     expect(setState.called, 'not loaded').to.equal(false);

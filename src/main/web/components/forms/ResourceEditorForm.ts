@@ -53,6 +53,7 @@ import {
   ResourceEditorFormProps, TriplestorePersistenceConfig, performFormPostAction, getPostActionUrlQueryParams,
 } from './ResourceEditorFormConfig';
 import { InputKind } from './inputs/InputCommpons';
+import { localeStorageTabs } from '../ui/tabs/LocalStorageTab';
 
 import * as TabsEvents from '../ui/tabs/TabEvents'
 import { SparqlUtil, SparqlClient } from 'platform/api/sparql';
@@ -70,6 +71,8 @@ interface State {
   readonly error?: string;
   readonly defaultTab?: any
   readonly tabSource?: any
+  /** Changed to reload the form from the store, see {@link FormEvents.FormReload}. */
+  readonly formKey?: number
 }
 
 const BROWSER_PERSISTENCE = BrowserPersistence.adapter<ValuePatch>();
@@ -183,6 +186,15 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
 
       this.cancellation.map(
         listen({
+          target: this.props.id,
+          eventType: FormEvents.FormReload,
+        })
+      ).observe({
+        value: () => this.reload(),
+      });
+
+      this.cancellation.map(
+        listen({
           eventType: TabsEvents.TabSelected,
         })
       ).observe({
@@ -196,6 +208,33 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
   componentWillUnmount() {
     this.cancellation.cancelAll();
     this.unmounted = true;
+  }
+
+  /**
+   * Reloads the form from the store, unless it has unsaved changes or is not loaded
+   * yet: the form is mounted again, which loads its values and calls onLoaded.
+   */
+  public reload() {
+    if (!this.initialState || this.state.submitting || this.hasUnsavedChanges()) {
+      return;
+    }
+    // the tabs of the form open the tab selected now again (as after a save, see ResourceEditorFormConfig)
+    if (this.state.defaultTab && this.state.tabSource) {
+      localeStorageTabs.setValues({ sourceId: this.state.tabSource, defaultTabKey: this.state.defaultTab });
+    }
+    this.initialState = undefined;
+    this.setState((state) => ({ model: undefined, modelState: undefined, formKey: (state.formKey || 0) + 1 }));
+  }
+
+  /** Whether the user changed, added or removed a value of the form since it was loaded or saved. */
+  public hasUnsavedChanges(): boolean {
+    if (!this.initialState || !this.state.model) {
+      return false;
+    }
+    // a patch describes the values of its second model only: one way for changed and added values,
+    // the other way for removed and cleared ones
+    const { model } = this.initialState;
+    return computeValuePatch(model, this.state.model) !== null || computeValuePatch(this.state.model, model) !== null;
   }
 
   private validateFields() {
@@ -236,6 +275,7 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
     }
 
     const formProps: SemanticFormProps & Props<SemanticForm> = {
+      key: this.state.formKey || 0,
       ref: (form: SemanticForm) => {
         this.form = form;
       },
@@ -434,11 +474,16 @@ export class ResourceEditorForm extends Component<ResourceEditorFormProps, State
                 localStorage.setItem("resourceConfigurations","Resource Configuration Updated");
                 initResourceConfig();               
             }
+            const isNewSubject =
+              !this.initialState.model || CompositeValue.isPlaceholder(this.initialState.model.subject);
+            // the saved values are the ones the form now starts from: unsaved changes are counted
+            // from them (see hasUnsavedChanges and Form.Reload). Before setState, which renders
+            // synchronously and stores the changes since initialState in the browser storage.
+            this.initialState = { ...this.initialState, model: finalModel };
             if (!this.unmounted) {
               this.setState({ model: finalModel, submitting: false });
             }
-            const isNewSubject =
-              !this.initialState.model || CompositeValue.isPlaceholder(this.initialState.model.subject);
+
             performFormPostAction({
               postAction: this.props.postAction,
               subject: finalModel.subject,

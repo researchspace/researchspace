@@ -11,7 +11,7 @@ import * as Immutable from 'immutable';
 import { Rdf } from 'platform/api/rdf';
 import { SparqlUtil } from 'platform/api/sparql';
 import * as Forms from 'platform/components/forms';
-import { LdpPersistence } from 'platform/components/forms';
+import { LdpPersistence, RawSparqlPersistence } from 'platform/components/forms';
 import {
   OARegionAnnotation, SemanticAnnotation, convertAnnotationToCompositeValue, storedSemanticAnnotation,
   semanticAnnotationKind, measuredByMode, annotationPlainText, modelForUpdate, mintSemanticEntities,
@@ -75,7 +75,12 @@ describe('Image region semantic annotations', () => {
   let registeredPrefixes: typeof SparqlUtil.RegisteredPrefixes;
   before(() => {
     registeredPrefixes = SparqlUtil.RegisteredPrefixes;
-    SparqlUtil.init({ ...(registeredPrefixes || {}), Default: 'http://www.researchspace.org/resource/' });
+    SparqlUtil.init({
+      ...(registeredPrefixes || {}),
+      Default: 'http://www.researchspace.org/resource/',
+      crm: CRM,
+      crmsci: 'http://www.cidoc-crm.org/extensions/crmsci/',
+    });
   });
   after(() => {
     SparqlUtil.init(registeredPrefixes as any);
@@ -167,6 +172,18 @@ describe('Image region semantic annotations', () => {
     expect(parameter(value, 'measured')).to.equal('http://example.com/o');
     expect(parameter(value, 'examinationIri')).to.equal('http://example.com/e');
     expect(parameter(value, 'feature')).to.equal(undefined);
+  });
+
+  it('sends the creation of the resources as SPARQL inserts into the data graph', () => {
+    const created = withSemanticEntities(annotation('Spot 1', { mode: XRF_FEATURE, context: { examinationIri: 'http://example.com/e' } }));
+    const updates = RawSparqlPersistence.createFormUpdateQueries(
+      Forms.FieldValue.empty, entityCreationModel(created), undefined, 'http://www.researchspace.org/resource/g/data'
+    ).toArray();
+    expect(updates.length).to.equal(1);
+    const text = new SparqlJs.Generator().stringify(updates[0]);
+    expect(text).to.contain('INSERT');
+    expect(text).to.contain('<http://www.researchspace.org/resource/g/data>');
+    expect(text).to.contain(created.semanticAnnotation.entities.measurement.replace(/^.*\//, ''));
   });
 
   it('saves a plain region, and creates nothing, for a sampling site with neither activity nor object', () => {

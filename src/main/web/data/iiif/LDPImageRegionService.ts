@@ -504,7 +504,7 @@ export function modelForUpdate(annotation: OARegionAnnotation, initialModel: For
 export class LdpRegionServiceClass extends LdpService {
   private readonly persistence = new Forms.LdpPersistence({ type: 'ldp', repository: 'default' });
   // the resources a region represents are saved as their forms save them
-  private readonly entityPersistence = new SparqlPersistence({
+  private readonly resourcePersistence = new SparqlPersistence({
     type: 'sparql',
     repository: 'default',
     targetInsertGraphIri: 'http://www.researchspace.org/resource/g/data',
@@ -522,19 +522,14 @@ export class LdpRegionServiceClass extends LdpService {
       .map(withSemanticEntities)
       .flatMap<Rdf.Iri>((annotation) => {
         let currentModel: Forms.CompositeValue;
-        let entitiesModel: Forms.CompositeValue | undefined;
         try {
           currentModel = convertAnnotationToCompositeValue(annotation);
-          entitiesModel = entityCreationModel(annotation);
         } catch (error) {
           // reported to Mirador's onError, instead of a region shown but never saved
           return Kefir.constantError<any>(error);
         }
-        // the resources the region represents first, as their forms create them; then the region
-        const creatingEntities = entitiesModel
-          ? this.entityPersistence.persist(Forms.FieldValue.empty, entitiesModel)
-          : Kefir.constant<void>(undefined);
-        return creatingEntities
+        // the resources the region represents first, then the region that links to them
+        return this.saveRepresentedResources(annotation)
           .flatMap(() => this.persistence.persist(Forms.FieldValue.empty, currentModel))
           .map(() => currentModel.subject);
       })
@@ -569,10 +564,12 @@ export class LdpRegionServiceClass extends LdpService {
           const oldLabel = regionLabel(initialModel);
           const textResource = getAnnotationTextResource(region.annotation);
           const newLabel = annotationPlainText(textResource ? textResource.chars : '');
+          const stored = storedSemanticAnnotation(initialModel);
           const renaming = oldLabel !== undefined && newLabel !== oldLabel
-            ? renameSemanticEntities(storedSemanticAnnotation(initialModel), newLabel)
+            ? renameSemanticEntities(stored, newLabel)
             : Kefir.constant<string[]>([]);
           return this.persistence.persist(initialModel, currentModel)
+            .flatMap(() => this.saveRepresentedResources({ ...region.annotation, semanticAnnotation: stored }))
             .flatMap(() => renaming)
             .map((renamed) => {
               if (renamed.length > 0 && onRenamed) {
@@ -583,6 +580,32 @@ export class LdpRegionServiceClass extends LdpService {
       })
       .map(() => {
         return annotationIri;
+      })
+      .toProperty();
+  }
+
+  /**
+   * Saves the resources a region represents (types, labels, links to the object, examination or
+   * activity), as their forms create them: once, when they do not exist yet. The region records their
+   * IRIs when it is created; saving it, created or edited, saves them if they are not in the store.
+   */
+  private saveRepresentedResources(annotation: OARegionAnnotation): Kefir.Property<void> {
+    const semantic = annotation.semanticAnnotation;
+    const entities = semantic && semantic.entities;
+    const iris = entities ? Object.keys(entities).map((role) => (entities as any)[role]).filter(Boolean) : [];
+    if (iris.length === 0) {
+      return Kefir.constant<void>(undefined);
+    }
+    const existing = `SELECT ?entity WHERE {
+      VALUES ?entity { ${iris.map((iri) => `<${iri}>`).join(' ')} }
+      ?entity a ?type .
+    } LIMIT 1`;
+    return SparqlClient.select(existing, { context: { repository: 'default' } })
+      .flatMap((result) => {
+        const model = result.results.bindings.length === 0 ? entityCreationModel(annotation) : undefined;
+        return model
+          ? this.resourcePersistence.persist(Forms.FieldValue.empty, model)
+          : Kefir.constant<void>(undefined);
       })
       .toProperty();
   }

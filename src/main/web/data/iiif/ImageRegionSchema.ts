@@ -212,8 +212,11 @@ export const ImageRegionRepresents = Forms.normalizeFieldDefinition({
   }`,
 });
 
-// creation fields are never loaded into a form
+// The creation fields are used to create resources, not to edit them: they load nothing, and delete
+// nothing, as deleting or editing a region leaves the resources it represents (edited in their forms).
+// The SPARQL persistence saves a field only with both an insert and a delete pattern.
 const NOTHING_TO_LOAD = `SELECT ?value WHERE { VALUES ?value {} }`;
+const RESOURCES_ARE_KEPT = `DELETE { $subject <http://www.researchspace.org/ontology/nothing> $value . } WHERE { FILTER(false) }`;
 
 /** E26 Physical Feature mode: a feature (of the object, when given). */
 export const ImageRegionCreatePhysicalFeature = Forms.normalizeFieldDefinition({
@@ -234,6 +237,7 @@ export const ImageRegionCreatePhysicalFeature = Forms.normalizeFieldDefinition({
     BIND(IRI(CONCAT(STR(?feature), "/primary_appellation")) AS ?featureAppellation)
   }`,
   selectPattern: NOTHING_TO_LOAD,
+  deletePattern: RESOURCES_ARE_KEPT,
 });
 
 /**
@@ -275,6 +279,7 @@ export const ImageRegionCreateVisualItem = Forms.normalizeFieldDefinition({
     BIND(IRI(CONCAT(STR(?feature), "/PC130_shows_features_of")) AS ?pc130)
   }`,
   selectPattern: NOTHING_TO_LOAD,
+  deletePattern: RESOURCES_ARE_KEPT,
 });
 
 /**
@@ -329,6 +334,7 @@ export const ImageRegionCreateSamplingSite = Forms.normalizeFieldDefinition({
     BIND(IRI(CONCAT(STR(?samplingPlace), "/primary_appellation")) AS ?samplingPlaceAppellation)
   }`,
   selectPattern: NOTHING_TO_LOAD,
+  deletePattern: RESOURCES_ARE_KEPT,
 });
 
 /**
@@ -368,6 +374,7 @@ export const ImageRegionCreateDigitalMeasurement = Forms.normalizeFieldDefinitio
     BIND(IRI(CONCAT(STR(?feature), "/primary_appellation")) AS ?featureAppellation)
   }`,
   selectPattern: NOTHING_TO_LOAD,
+  deletePattern: RESOURCES_ARE_KEPT,
 });
 
 /** The fields of the region's LDP container. */

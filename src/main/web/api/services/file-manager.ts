@@ -140,6 +140,8 @@ export class FileManager {
   public uploadFileTemporary(options: {
     file: File;
     storage: string;
+    /** Media type to record instead of the one the browser reports. */
+    mediaType?: string;
     onProgress?: (percent: number) => void;
   }): Kefir.Property<Rdf.Iri> {
     if (!options.storage) {
@@ -158,7 +160,7 @@ export class FileManager {
 
     // browsers report no type for files they do not know (e.g. .hdr, .h5, .raw): the temporary
     // IRI and the saved file resource both need one, so fall back to the generic binary type
-    const mediaType = options.file.type || 'application/octet-stream';
+    const mediaType = options.mediaType || options.file.type || 'application/octet-stream';
     return requestAsProperty(request).map((response) =>
       TemporaryFileSchema.encodeAsIri(response.text, mediaType)
     );

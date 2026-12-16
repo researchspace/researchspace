@@ -58,6 +58,16 @@ interface FileInputConfig {
   acceptPattern?: string;
 
   /**
+   * Media types to record for file extensions, used instead of the type the browser reports.
+   * Browsers report no type for files they do not know, and sometimes a wrong one
+   * (e.g. `.spx` as Speex audio). Keys are extensions, with or without the leading dot,
+   * matched without regard to case.
+   *
+   * Example: `media-types='{".hdr": "text/plain", ".h5": "application/x-hdf5"}'`
+   */
+  mediaTypes?: { [extension: string]: string };
+
+  /**
    * SPARQL select query which is used to generate unique IRI for the uploaded file.
    * The query should have only one projection variable `?resourceIri` with the IRI.
    *
@@ -145,6 +155,20 @@ export class FileInput extends AtomicValueInput<FileInputProps, State> {
     return new FileManager({ repository });
   }
 
+  /** The media type configured in `mediaTypes` for the file's extension, if any. */
+  private mediaTypeForExtension(fileName: string): string | undefined {
+    const { mediaTypes } = this.props;
+    const dot = fileName ? fileName.lastIndexOf('.') : -1;
+    if (!mediaTypes || dot < 0) {
+      return undefined;
+    }
+    const extension = fileName.substring(dot + 1).toLowerCase();
+    const key = Object.keys(mediaTypes).find(
+      (k) => k.replace(/^\./, '').toLowerCase() === extension
+    );
+    return key ? mediaTypes[key] : undefined;
+  }
+
   onDropAccepted(files: File[]) {
     this.setState({ alertState: null, progress: null });
     const file = files[0];
@@ -155,6 +179,7 @@ export class FileInput extends AtomicValueInput<FileInputProps, State> {
         this.getFileManager().uploadFileTemporary({
           storage: this.props.tempStorage,
           file: file,
+          mediaType: this.mediaTypeForExtension(file.name),
           onProgress: (percent) =>
             this.setState({
               progress: percent,

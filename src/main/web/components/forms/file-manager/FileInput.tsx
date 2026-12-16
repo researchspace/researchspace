@@ -259,9 +259,14 @@ export class FileInput extends AtomicValueInput<FileInputProps, State> {
                 namePredicateIri={this.props.namePredicateIri}
                 mediaTypePredicateIri={this.props.mediaTypePredicateIri}
               ></FileVisualizer>
-              <button className={`btn btn-default btn-textAndIcon`} style={{ minHeight: '38px' }}>
-                  <Icon iconType='rounded' iconName='delete' symbol={true} onClick={this.removeFile} />
-                </button>
+              <button type='button'
+                      className={`btn btn-default btn-textAndIcon`}
+                      style={{ minHeight: '38px' }}
+                      title='Remove file'
+                      aria-label='Remove file'
+                      onClick={this.removeFile}>
+                <Icon iconType='rounded' iconName='delete' symbol={true} />
+              </button>
             </div>
           ) : (
             this.renderBody()

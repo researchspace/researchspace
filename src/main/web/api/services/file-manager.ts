@@ -156,8 +156,11 @@ export class FileManager {
         }
       });
 
+    // browsers report no type for files they do not know (e.g. .hdr, .h5, .raw): the temporary
+    // IRI and the saved file resource both need one, so fall back to the generic binary type
+    const mediaType = options.file.type || 'application/octet-stream';
     return requestAsProperty(request).map((response) =>
-      TemporaryFileSchema.encodeAsIri(response.text, options.file.type)
+      TemporaryFileSchema.encodeAsIri(response.text, mediaType)
     );
   }
 

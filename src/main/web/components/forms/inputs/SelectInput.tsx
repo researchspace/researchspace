@@ -36,6 +36,7 @@ import { FieldDefinition, getPreferredLabel } from '../FieldDefinition';
 import { FieldValue, AtomicValue, EmptyValue, SparqlBindingValue, ErrorKind, DataState } from '../FieldValues';
 import { SingleValueInput, AtomicValueInput, AtomicValueInputProps } from './SingleValueInput';
 import { ValidationMessages } from './Decorations';
+import { publishInputValue } from './ExternalInputUpdate';
 import { queryValues } from '../QueryValues';
 import { NestedModalForm, tryExtractNestedForm } from './NestedModalForm';
 import Icon from 'platform/components/ui/icon/Icon';
@@ -108,6 +109,13 @@ export interface SelectInputProps extends AtomicValueInputProps {
    * @default true
    */
   showDropdownFilter?: boolean;
+
+  /**
+   * Ids of `mp-event-target-template-render` components that receive this input's value
+   * as `{value, label}` (value '' when empty), on mount and on every change.
+   * Targets rendered later get the last value too.
+   */
+  updateTargets?: string[];
 
 }
 
@@ -204,6 +212,27 @@ export class SelectInput extends AtomicValueInput<SelectInputProps, State> {
       this.setState({activeForm: undefined, valueSelectedWithoutEditForm: false});
     }
 
+    this.publishValue();
+  }
+
+  componentDidUpdate(prevProps: SelectInputProps) {
+    const previous = FieldValue.asRdfNode(prevProps.value);
+    const current = FieldValue.asRdfNode(this.props.value);
+    if ((previous ? previous.value : '') !== (current ? current.value : '')) {
+      this.publishValue();
+    }
+  }
+
+  private publishValue() {
+    const { updateTargets, value } = this.props;
+    if (!updateTargets || updateTargets.length === 0) {
+      return;
+    }
+    const node = FieldValue.asRdfNode(value);
+    publishInputValue(this.props.definition.id, updateTargets, {
+      value: node ? node.value : '',
+      label: FieldValue.isAtomic(value) && value.label ? value.label : '',
+    });
   }
 
   componentWillUnmount() {

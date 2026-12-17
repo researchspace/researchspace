@@ -43,11 +43,21 @@ const SPARQL_QUERY = SparqlUtil.Sparql`
   }
 `
 /**
- * 
+ * Only absolute IRIs can have a resource configuration. Relative ones (e.g. a GIS feature id
+ * such as LZV_BLDG_1 picked in an autocomplete) are skipped: the lookup could only fail.
+ */
+function hasConfigurableIri(iri: Rdf.Iri): boolean {
+  return Boolean(iri) && /^[a-z][a-z0-9+.\-]*:/i.test(iri.value);
+}
+
+/**
+ *
  */
 export function getResourceConfigurationEditForm(iri:Rdf.Iri, context: any): Promise<SparqlClient.Binding> {
-  return new Promise((resolve) => { 
-    if(iri) {
+  return new Promise((resolve) => {
+    if (iri && !hasConfigurableIri(iri)) {
+      resolve(undefined);
+    } else if(iri) {
       const query = SparqlClient.setBindings(SPARQL_QUERY, { __resourceIri__: iri});
       SparqlClient.select(query, {context: context.semanticContext})
         .onValue((r) => {
@@ -72,17 +82,20 @@ export function getResourceConfigurationEditForm(iri:Rdf.Iri, context: any): Pro
                     resolve(findResourceConfigurationEditForm(filteredResults, iri, context));
                 }
               //else not editable entity
-              resolve(undefined);             
+              resolve(undefined);
         })
         .onError((err) => {console.error('Error during query execution ',err);
+          resolve(undefined); // a failed lookup means no edit form, as with no configuration
         })
     }
   });
 }
- 
+
 export function getResourceConfigurationIri(iri:Rdf.Iri, context: any): Promise<Rdf.Iri> {
-  return new Promise((resolve) => { 
-    if(iri) {
+  return new Promise((resolve) => {
+    if (iri && !hasConfigurableIri(iri)) {
+      resolve(undefined);
+    } else if(iri) {
       const query = SparqlClient.setBindings(SPARQL_QUERY, { __resourceIri__: iri});
       SparqlClient.select(query, {context: context.semanticContext})
         .onValue((r) => {
@@ -107,9 +120,10 @@ export function getResourceConfigurationIri(iri:Rdf.Iri, context: any): Promise<
                     resolve(Rdf.iri(r.results.bindings[0].config.value));
                 }
               //else not editable entity
-              resolve(undefined);             
+              resolve(undefined);
         })
         .onError((err) => {console.error('Error during query execution ',err);
+          resolve(undefined); // a failed lookup means no configuration
         })
     }
   });

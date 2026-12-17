@@ -32,9 +32,9 @@ import { FieldDefinition, getPreferredLabel } from '../FieldDefinition';
 import { FieldValue, AtomicValue, EmptyValue, FieldError, DataState } from '../FieldValues';
 import { SingleValueInput, AtomicValueInput, AtomicValueInputProps } from './SingleValueInput';
 import { ValidationMessages } from './Decorations';
-import { Cancellation } from 'platform/api/async';
-import { listen, trigger } from 'platform/api/events';
-import { FormInputUpdated, FormInputConcat } from '../FormEvents';
+import { trigger } from 'platform/api/events';
+import { FormInputUpdated } from '../FormEvents';
+import { listenToInputUpdates } from './ExternalInputUpdate';
 
 interface Language {
   key: string;
@@ -59,7 +59,6 @@ interface State {
 export class PlainTextInput extends AtomicValueInput<PlainTextInputProps, State> {
   private hasFocus = false;
   private languages: string[];
-  private readonly cancellation = new Cancellation();
   private defaultValue: string;
 
   constructor(props: PlainTextInputProps, context: any) {
@@ -73,33 +72,21 @@ export class PlainTextInput extends AtomicValueInput<PlainTextInputProps, State>
       this.setState({ language: this.languages[0] });
     }
 
-    if (this.props.id) {
-      this.cancellation.map(
-        listen({
-          target: this.props.id,
-          eventType: FormInputConcat
-        })
-      ).observe({
-        value: (event) => {
-          const {type, text, language} = event.data;
+    listenToInputUpdates(this, this.props.id, this.cancel, (text, {type, language}) => {
+      switch(type) {
 
-          switch(type) {
+        case "concat":
+          this.concatValue(text, language);
+          break;
 
-            case "concat":
-              this.concatValue(text, language);
-              break;
-            
-            case "update":
-              this.updateValue(text, language)
+        case "update":
+          this.updateValue(text, language)
 
-            /**
-             * @GSpinaci: Here, more other methods can be added.
-             */
-          }
-
-        }
-      })
-    }
+        /**
+         * @GSpinaci: Here, more other methods can be added.
+         */
+      }
+    });
   }
 
   componentWillReceiveProps(nextProps: PlainTextInputProps) {

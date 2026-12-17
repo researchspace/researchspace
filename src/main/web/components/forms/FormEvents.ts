@@ -72,8 +72,21 @@ export interface FormEventData {
    * 
    * 'concat' => adds to the default value the text data
    * 'update' => rewrites completely the value with the text data
+   *
+   * Optional, for one event sent to several inputs:
+   * values => text per target input id, used instead of `text`
+   * scope => CSS selector; only the input whose closest `scope` element contains the
+   *          last element clicked or focused in the form is updated (repeated inputs)
+   *
+   * Listened to by text, autocomplete and date inputs that have an `id`.
    */
-  'Form.UpdateInput': { text: string, language?: string, type: string }
+  'Form.UpdateInput': {
+    text?: string,
+    language?: string,
+    type: string,
+    values?: { [inputId: string]: string },
+    scope?: string,
+  }
 }
 const event: EventMaker<FormEventData> = EventMaker;
 

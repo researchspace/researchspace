@@ -425,6 +425,18 @@ export interface SemanticMapAdvancedConfig {
    * child, which groups them, follows the timeline and can draw footprints where no model exists.
    */
   cesiumAssetUrls?: string;
+
+  /**
+   * Optional: open in 3D as soon as the data is loaded, without the controls' 3D toggle.
+   * Unlike `SemanticMapControls.SendToggle3d`, it affects this map only. Default `false`.
+   */
+  start3d?: boolean;
+
+  /**
+   * Optional tilt of the camera, in degrees from top-down (0) towards the horizon (90),
+   * set the first time this map switches to 3D. If omitted, 3D starts top-down.
+   */
+  initial3dTilt?: number;
 }
 
 export type SemanticMapAdvancedProps = SemanticMapAdvancedConfig & SharedStateProps & Props<any>;
@@ -534,6 +546,8 @@ interface MapState {
   sunControlExpanded: boolean;
   // 3D models coloured by `color-by` instead of `model-color`
   colorByOn: boolean;
+  // "2D extrusions" switch; null: each source's `placeholders-visible`
+  placeholdersOn: boolean | null;
 }
 
 const MAP_REF = 'researchspace-map-widget';
@@ -603,6 +617,7 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
   /** One shader per model colour ('' keeps the models' own); Cesium caches programs by source. */
   private tilesetShaders: { [color: string]: any } = {};
   private is3dEnabled: boolean = false;
+  private initial3dTiltApplied = false;
   private cesiumLib: any = null;
   private readonly tilesetMinAmbient: number = 0.18;
   private readonly tilesetLightContrast: number = 1.0;
@@ -709,6 +724,7 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       maskTargetIdentifier: null,
       sunControlExpanded: false,
       colorByOn: false,
+      placeholdersOn: null,
     };
 
     // this.initEditingModeInteractions();
@@ -1166,16 +1182,42 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
     (container as any)._redrawCompass = draw;
   }
 
-  /** The `color-by` switch, configured by the first <tileset-3d-source> that has one. */
+  /** Placeholders of this source shown: the "2D extrusions" switch once used, else `placeholders-visible`. */
+  private placeholdersShown(runtime: Tileset3dRuntime): boolean {
+    return this.state.placeholdersOn !== null ? this.state.placeholdersOn : runtime.source.placeholdersVisible !== false;
+  }
+
+  /**
+   * The 3D switches (top right): `color-by`, configured by the first <tileset-3d-source> that has one,
+   * and "2D extrusions" when a source draws placeholders.
+   */
   private renderColorByControl() {
     // shortcut: one switch for all sources, using the first source's scale; per-source switches if a map ever needs two scales
     const runtime = this.tileset3dRuntimes.find((r) => !!r.source.colorBy);
-    if (!runtime) {
-      return null;
-    }
+    // Only sources that set `placeholders-visible` get the switch: other maps look as they did.
+    const withPlaceholders = this.tileset3dRuntimes.find(
+      (r) =>
+        r.source.placeholdersVisible !== undefined &&
+        (r.source.rules.beforeFirstObservation === 'placeholder' || r.source.rules.unmatched === 'placeholder')
+    );
+    const switches = withPlaceholders
+      ? [
+          {
+            label: '2D extrusions',
+            on: this.placeholdersShown(withPlaceholders),
+            onToggle: () =>
+              this.setState({ placeholdersOn: !this.placeholdersShown(withPlaceholders) }, () =>
+                this.apply3dTilesetTemporalFiltering()
+              ),
+          },
+        ]
+      : [];
     const on = this.state.colorByOn;
-    return renderColorByControl(runtime.source.colorBy, on, () =>
-      this.setState({ colorByOn: !on }, () => this.updateTileset3dHighlight())
+    return renderColorByControl(
+      runtime ? runtime.source.colorBy : undefined,
+      on,
+      () => this.setState({ colorByOn: !on }, () => this.updateTileset3dHighlight()),
+      switches
     );
   }
 
@@ -1628,7 +1670,8 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
       D.div(
         {
           ref: MAP_REF,
-          className: 'researchspace-map-widget',
+          // --3d lets pages style or wait for the 3D view.
+          className: 'researchspace-map-widget' + (this.is3dEnabled ? ' researchspace-map-widget--3d' : ''),
           style: {
             height: '100%',
             width: '100%',
@@ -2142,15 +2185,17 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
         // zoom-out turned it off).
         tileset.preloadWhenHidden = true;
       });
+      const placeholdersOn = this.placeholdersShown(runtime);
       Object.keys(shownPlaceholders).forEach((key) => {
-        if (!(key in runtime.placeholders) && this.cesiumLib && this.ol3d) {
+        // Built lazily: none while the "2D extrusions" switch is off.
+        if (placeholdersOn && !(key in runtime.placeholders) && this.cesiumLib && this.ol3d) {
           runtime.placeholders[key] = this.createFootprintPlaceholder(this.cesiumLib, runtime, shownPlaceholders[key]);
         }
       });
       Object.keys(runtime.placeholders).forEach((key) => {
         const primitive = runtime.placeholders[key];
         if (primitive) {
-          primitive.show = Boolean(shownPlaceholders[key]);
+          primitive.show = placeholdersOn && Boolean(shownPlaceholders[key]);
         }
       });
     });
@@ -4167,6 +4212,9 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
     }
     this.dataReady = true;
     this.sendDataReady(this.state.registeredControls);
+    if (this.props.start3d) {
+      this.setEnabled3d(true);
+    }
     if (this.pendingShared) {
       this.scheduleApplySharedState();
     } else {
@@ -5107,6 +5155,10 @@ export class SemanticMapAdvanced extends SharedStateComponent<SemanticMapAdvance
     }
     this.ol3d.setEnabled(enabled);
     this.is3dEnabled = this.ol3d.getEnabled();
+    if (this.is3dEnabled && !this.initial3dTiltApplied && this.props.initial3dTilt) {
+      this.initial3dTiltApplied = true;
+      this.ol3d.getCamera().setTilt((Number(this.props.initial3dTilt) * Math.PI) / 180);
+    }
     if (this.is3dEnabled) {
       // The camera may already be over a source's area: no camera move would tell us.
       this.scheduleTileset3dScope();

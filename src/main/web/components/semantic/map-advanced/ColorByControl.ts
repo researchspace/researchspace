@@ -21,26 +21,47 @@ import * as D from 'react-dom-factories';
 import * as styles from './ColorByControl.scss';
 import { ColorByConfig } from './Tileset3dColorBy';
 
-/** `color-by` switch for the 3D models, with its legend while it is on. */
-export function renderColorByControl(config: ColorByConfig, on: boolean, onToggle: () => void) {
+export interface Map3dSwitch {
+  label: string;
+  on: boolean;
+  onToggle: () => void;
+}
+
+/**
+ * The 3D switches box (top right): the `color-by` switch, with its legend while it is on, then any
+ * other switches (one per line). `config` may be undefined when there is no `color-by`.
+ */
+export function renderColorByControl(
+  config: ColorByConfig | undefined,
+  on: boolean,
+  onToggle: () => void,
+  switches: Map3dSwitch[] = []
+) {
+  if (!config && !switches.length) {
+    return null;
+  }
   const swatch = (color: string, label: string) =>
     D.li(
       { key: label, className: styles.colorByLegendItem },
       D.span({ className: styles.colorBySwatch, style: { backgroundColor: color } }),
       label
     );
+  const toggle = (s: Map3dSwitch) =>
+    D.label(
+      { key: s.label, className: styles.colorByToggle, style: { display: 'block' } },
+      D.input({ type: 'checkbox', checked: s.on, onChange: s.onToggle }),
+      ' ' + s.label
+    );
   return D.div(
     { className: styles.colorByControl },
-    D.label(
-      { className: styles.colorByToggle },
-      D.input({ type: 'checkbox', checked: on, onChange: onToggle }),
-      ' ' + config.label
-    ),
-    on &&
+    config && toggle({ label: config.label, on, onToggle }),
+    config &&
+      on &&
       D.ul(
-        { className: styles.colorByLegend, 'aria-label': config.label + ' legend' },
+        { key: 'legend', className: styles.colorByLegend, 'aria-label': config.label + ' legend' },
         ...config.classes.slice().reverse().map((c) => swatch(c.color, c.label)),
         swatch(config.missing.color, config.missing.label)
-      )
+      ),
+    ...switches.map(toggle)
   );
 }

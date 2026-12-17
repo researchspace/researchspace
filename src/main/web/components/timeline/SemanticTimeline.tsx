@@ -493,6 +493,13 @@ interface SemanticTimelineConfigBase {
    */
   options?: TimelineOptions;
   /**
+   * Opens the timeline on its items, from the earliest start to the latest end, and keeps it there:
+   * it can't be moved or zoomed out beyond them (vis.js <code>start</code>, <code>end</code>,
+   * <code>min</code>, <code>max</code>). Values set in <code>options</code> still win.
+   * @default false
+   */
+  lockToData?: boolean;
+  /**
    * Default options of the items
    */
   defaultItemOptions?: TimelineItem;
@@ -759,6 +766,7 @@ export class SemanticTimeline extends Component<SemanticTimelineProps, SemanticT
     const { options } = this.props;
     return {
       ...DEFAULT_OPTIONS,
+      ...this.getDataRange(),
       ...options,
       template: this.getTimelineItemTemplate,
       groupTemplate: this.getTimelineGroupTemplate,
@@ -771,6 +779,29 @@ export class SemanticTimeline extends Component<SemanticTimelineProps, SemanticT
         setTimeout(() => this.timeline.redraw(), 1000);
       },
     };
+  };
+
+  /** `lock-to-data`: the items' earliest start to latest end, with a 2% margin each side. */
+  private getDataRange = () => {
+    const { dataSet } = this.state;
+    if (String(this.props.lockToData) !== 'true' || !dataSet) { // attribute may arrive as "false"
+      return {};
+    }
+    let from = Infinity;
+    let to = -Infinity;
+    dataSet.forEach((item) => {
+      const start = +item.start; // moment
+      const end = item.end ? +item.end : start;
+      from = Math.min(from, start);
+      to = Math.max(to, end);
+    });
+    if (!Number.isFinite(from)) {
+      return {};
+    }
+    const margin = (to - from) * 0.02 || 365 * 24 * 3600 * 1000; // one item on one day: a year around it
+    const start = new Date(from - margin);
+    const end = new Date(to + margin);
+    return { start, end, min: start, max: end };
   };
 
   private initTimeline = (container: HTMLElement) => {
@@ -872,6 +903,11 @@ function makeVisJsGroupTemplateFunction(
   renderData: (item: any) => JSX.Element
 ): TimelineOptionsTemplateFunction {
   return (item: any, element: Element) => {
+    // vis.js calls the template with no group for its internal "ungrouped" group,
+    // e.g. while the timeline is destroyed or its groups are reset: render nothing.
+    if (!item) {
+      return {} as any;
+    }
     const markup = renderData(item);
     ReactDOM.unstable_renderSubtreeIntoContainer(parent, markup, element);
     return {} as any;

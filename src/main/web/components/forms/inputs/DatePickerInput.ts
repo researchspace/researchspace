@@ -32,6 +32,7 @@ import { FieldDefinition, getPreferredLabel } from '../FieldDefinition';
 import { FieldValue, AtomicValue, EmptyValue } from '../FieldValues';
 import { SingleValueInput, AtomicValueInput, AtomicValueInputProps } from './SingleValueInput';
 import { ValidationMessages } from './Decorations';
+import { listenToInputUpdates } from './ExternalInputUpdate';
 
 import './datetime.scss';
 
@@ -54,6 +55,11 @@ export interface DatePickerInputProps extends AtomicValueInputProps {
   visualizationMode?: ViewMode; // the starting selection of the datepicker
   utcOffset?: number; // Possibility to specify the UTC timezone offset (in minutes) manually from props
   end?: boolean; // If true, autofill from keyboard goes to the last day (and or the last month) compatible with input
+  /**
+   * If set, the input listens to `Form.UpdateInput` events sent to this id and takes
+   * the given text as if typed (e.g. "1868"; completed to a full date as above).
+   */
+  id?: string;
 }
 
 export class DatePickerInput extends AtomicValueInput<DatePickerInputProps, {}> {
@@ -66,6 +72,9 @@ export class DatePickerInput extends AtomicValueInput<DatePickerInputProps, {}> 
   mode = this.props.mode || getModeFromDatatype(this.datatype);
   end = this.props.end === true || false; // if prop is present AND true
 
+  componentDidMount() {
+    listenToInputUpdates(this, this.props.id, this.cancel, (text) => this.onDateSelected(text));
+  }
 
   // Handle autocomplete with keyboard input
   private handleKeyboardInput(value: string): AtomicValue | EmptyValue {

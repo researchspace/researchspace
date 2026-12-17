@@ -104,6 +104,11 @@ export interface Tileset3dSourceConfig {
   /** Opacity at the top of the placeholders. Default 0.15. */
   placeholderTopOpacity?: number;
   /**
+   * Whether placeholders are shown when the map opens. Setting it (true or false) also adds a
+   * "2D extrusions" switch (top right, in 3D) to turn them on and off. Unset: shown, no switch.
+   */
+  placeholdersVisible?: boolean;
+  /**
    * CSS colour that replaces the models' own colours, still shaded by the sun, e.g. `#c8c8c8` for
    * plain grey massing. Default: the models keep their own colours.
    */
@@ -146,6 +151,7 @@ export interface Tileset3dSourceModel {
   placeholderHeight: number;
   placeholderColor: string;
   placeholderTopOpacity: number;
+  placeholdersVisible?: boolean; // undefined: true
   modelColor?: string;
   colorBy?: ColorByConfig;
   featureField?: string;
@@ -235,6 +241,11 @@ export function extractTileset3dSource(child: React.ReactNode): Tileset3dSourceM
     placeholderHeight: number(props.placeholderHeight, 8),
     placeholderColor: props.placeholderColor || 'rgba(150, 160, 175, 0.5)',
     placeholderTopOpacity: Math.min(1, Math.max(0, number(props.placeholderTopOpacity, 0.15))),
+    // Unset: placeholders shown and no switch, as before this attribute existed.
+    placeholdersVisible:
+      props.placeholdersVisible === undefined || props.placeholdersVisible === null || String(props.placeholdersVisible) === ''
+        ? undefined
+        : props.placeholdersVisible !== false && String(props.placeholdersVisible) !== 'false',
     modelColor: props.modelColor || undefined,
     colorBy: colorBy(props.colorBy),
     featureField: props.featureField || undefined,

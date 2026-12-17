@@ -23,6 +23,7 @@ import { Component } from 'platform/api/components';
 import { listen, BuiltInEvents } from 'platform/api/events';
 import { Cancellation } from 'platform/api/async/Cancellation';
 import { TemplateItem } from 'platform/components/ui/template';
+import { lastPublishedInputValue } from 'platform/components/forms/inputs/ExternalInputUpdate';
 
 export interface EventTargetTemplateRenderConfig {
   /**
@@ -67,7 +68,7 @@ export class EventTargetTemplateRender extends Component<Props, State> {
     super(props, context);
     this.state = {
       key: 0,
-      data: {},
+      data: lastPublishedInputValue(props.id) || {},
     };
   }
 
@@ -82,6 +83,12 @@ export class EventTargetTemplateRender extends Component<Props, State> {
       .observe({
         value: ({ data }) => this.setState((prevState: State): State => ({ key: prevState.key + 1, data })),
       });
+
+    // a form input (select with update-targets) may have published between render and mount
+    const published = lastPublishedInputValue(this.props.id);
+    if (published && published !== this.state.data) {
+      this.setState((prevState: State): State => ({ key: prevState.key + 1, data: published }));
+    }
   }
 
   componentWillUnmount() {

@@ -21,7 +21,8 @@ import * as React from 'react';
 import { Button } from 'react-bootstrap';
 import * as _ from 'lodash';
 
-import { Rdf } from 'platform/api/rdf';
+import { Rdf, vocabularies, XsdDataTypeValidation } from 'platform/api/rdf';
+import { listenToInputUpdates } from './ExternalInputUpdate';
 import { AutoCompletionInput } from 'platform/components/ui/inputs';
 import {getResourceConfigurationEditForm} from './ResourceConfigHelper';
 
@@ -66,6 +67,11 @@ export interface AutocompleteInputProps extends AtomicValueInputProps {
    * @default true
    */
   showDropdownFilter?: boolean;
+  /**
+   * If set, the input listens to `Form.UpdateInput` events sent to this id
+   * and selects the given value, as if it had been chosen from the suggestions.
+   */
+  id?: string;
 }
 
 interface SelectValue {
@@ -93,7 +99,7 @@ const DEFAULT_TEMPLATE = `<span title="{{label.value}}">{{label.value}}</span>`;
 export class AutocompleteInput extends AtomicValueInput<AutocompleteInputProps, State> {
   private tupleTemplate: string = null;
   private htmlElement = React.createRef<HTMLDivElement>();
-  
+
 
   constructor(props: AutocompleteInputProps, context: any) {
     super(props, context);
@@ -116,8 +122,12 @@ export class AutocompleteInput extends AtomicValueInput<AutocompleteInputProps, 
       })
     }
 
-    if (FieldValue.isAtomic(this.props.value)) {
-      const rdfNode = FieldValue.asRdfNode(this.props.value);      
+    if (FieldValue.isAtomic(this.props.value) && !FieldValue.asRdfNode(this.props.value).isIri()) {
+      // A literal value (e.g. an identifier string) has no resource configuration: skip the lookup,
+      // which can only fail, and end in the same state as a failed lookup.
+      this.setState({activeForm: undefined, valueSelectedWithoutEditForm: true});
+    } else if (FieldValue.isAtomic(this.props.value)) {
+      const rdfNode = FieldValue.asRdfNode(this.props.value);
       getResourceConfigurationEditForm(Rdf.iri(rdfNode.value),this.context)
           .then(binding=>{
             if (binding.resourceFormIri) {
@@ -132,6 +142,18 @@ export class AutocompleteInput extends AtomicValueInput<AutocompleteInputProps, 
     } else {
       this.setState({activeForm: undefined, valueSelectedWithoutEditForm: false});
     }
+
+    listenToInputUpdates(this, this.props.id, this.cancel, (text) => {
+      if (!text) {
+        this.onChange(null);
+        return;
+      }
+      const datatype = this.props.definition.xsdDatatype;
+      const value = !datatype || XsdDataTypeValidation.sameXsdDatatype(datatype, vocabularies.xsd.anyURI)
+        ? Rdf.iri(text)
+        : Rdf.literal(text, datatype);
+      this.onChange({ value, label: Rdf.literal(text) });
+    });
   }
 
   openSelectedNestedForm = (formTemplate: string, parentIri?: string, passValuesFor?: string[]) => {

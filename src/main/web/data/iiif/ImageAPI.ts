@@ -152,10 +152,18 @@ export function queryImageBounds(serverAndPrefix: string, imageId: string) {
       .end((err, res) => {
         if (err) {
           cb(err);
-        } else {
-          const json = JSON.parse(res.text);
-          cb(err, json);
+          return;
         }
+        let json: ImageBounds;
+        try {
+          json = JSON.parse(res.text);
+        } catch (parseError) {
+          // e.g. a login or error page answered with 200: an error, not an exception thrown out of
+          // the callback, which would leave the stream without a value or an error
+          cb(parseError);
+          return;
+        }
+        cb(null, json);
       });
   }).toProperty();
 }

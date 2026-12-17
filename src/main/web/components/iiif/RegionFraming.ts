@@ -13,6 +13,25 @@ type Rectangle = {
   height: number;
 };
 
+// how region thumbnails are framed (rs-iiif-image-thumbnail, and mp-resource-thumbnail for a
+// resource shown by a region): a margin of the region's own size on each side (the region takes
+// about a third of the thumbnail), and at least a tenth of the image's shorter side, so that a point
+// or a small region still shows what is around it
+export const REGION_THUMBNAIL_MARGIN_FRACTION = 1;
+export const REGION_THUMBNAIL_MIN_MARGIN_FRACTION = 0.1;
+
+/**
+ * Draws a region's outline at newWidth screen pixels, whatever the size of the thumbnail and of the
+ * region (non-scaling stroke), not in image pixels scaled down with the thumbnail.
+ */
+export function overrideOverlayStrokeWidth(overlay: Element, newWidth: string) {
+  const paths = overlay.querySelectorAll('path');
+  for (let i = 0; i < paths.length; i++) {
+    paths[i].setAttribute('stroke-width', newWidth);
+    paths[i].setAttribute('vector-effect', 'non-scaling-stroke');
+  }
+}
+
 /**
  * The area to show for a region: the region with a margin of marginPercent of its larger side on
  * each side, at least minMarginPercent of the image's shorter side, within the image, in whole

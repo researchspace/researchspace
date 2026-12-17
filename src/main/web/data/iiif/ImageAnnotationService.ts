@@ -25,6 +25,7 @@ import * as SparqlJs from 'sparqljs';
 import { SparqlClient, SparqlUtil, PatternBinder, cloneQuery } from 'platform/api/sparql';
 import { Rdf } from 'platform/api/rdf';
 import { WrappingError } from 'platform/api/async';
+import { sanitizeRegionSvg } from './RegionSvg';
 
 export interface ImageSubarea {
   x: number;
@@ -115,7 +116,10 @@ export function queryIIIFImageOrRegion(
       } else if (type.value === 'region') {
         const viewport = maybe.fromNullable(binding['viewport']).chain((b) => parseImageSubarea(b.value));
         const bbox = maybe.fromNullable(binding['bbox']).chain((b) => parseImageSubarea(b.value));
-        const svg = maybe.fromNullable(binding['svg']).map((b) => ({ __html: b.value }));
+        const svg = maybe
+          .fromNullable(binding['svg'])
+          .chain((b) => maybe.fromNullable(sanitizeRegionSvg(b.value)))
+          .map((html) => ({ __html: html }));
         return Kefir.constant<ImageOrRegionInfo>({
           iri: imageOrRegion,
           imageId: imageID.value,

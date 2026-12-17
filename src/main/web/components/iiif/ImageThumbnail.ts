@@ -28,7 +28,10 @@ import { Spinner } from 'platform/components/ui/spinner';
 import { Component } from 'platform/api/components';
 
 import * as ImageApi from '../../data/iiif/ImageAPI';
-import { computeDisplayedRegionWithMargin } from './RegionFraming';
+import {
+  computeDisplayedRegionWithMargin, REGION_THUMBNAIL_MARGIN_FRACTION, REGION_THUMBNAIL_MIN_MARGIN_FRACTION,
+  overrideOverlayStrokeWidth,
+} from './RegionFraming';
 
 // used by the image region editor too
 export { computeDisplayedRegionWithMargin };
@@ -83,11 +86,9 @@ type ThumbnailRequest = {
   region?: ExplicitRegion
 };
 
-// the region is shown with a margin of its own size on each side (it takes about a third of the
-// thumbnail), and at least a tenth of the image's shorter side, so that a point or a small region
-// still shows what is around it
-const REGION_OVERLAY_MARGIN_FRACTION = 1;
-const REGION_OVERLAY_MIN_MARGIN_FRACTION = 0.1;
+// the region's framing is shared with mp-resource-thumbnail (RegionFraming)
+const REGION_OVERLAY_MARGIN_FRACTION = REGION_THUMBNAIL_MARGIN_FRACTION;
+const REGION_OVERLAY_MIN_MARGIN_FRACTION = REGION_THUMBNAIL_MIN_MARGIN_FRACTION;
 // screen pixels, whatever the size of the thumbnail and of the region (non-scaling stroke)
 const REGION_OVERLAY_STROKE_WIDTH = '2';
 
@@ -290,15 +291,6 @@ class ImageThumbnailComponent extends Component<Props, State> {
     svgElement.setAttribute('height', String(thumbnail.naturalSize.height));
 
     overrideOverlayStrokeWidth(svgElement, REGION_OVERLAY_STROKE_WIDTH);
-  }
-}
-
-function overrideOverlayStrokeWidth(overlay: SVGElement, newWidth: string) {
-  const paths = overlay.querySelectorAll('path');
-  for (let i = 0; i < paths.length; i++) {
-    paths[i].setAttribute('stroke-width', newWidth);
-    // the width in screen pixels, not in image pixels scaled down with the thumbnail
-    paths[i].setAttribute('vector-effect', 'non-scaling-stroke');
   }
 }
 

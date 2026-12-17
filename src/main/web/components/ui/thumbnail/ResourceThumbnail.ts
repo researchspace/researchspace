@@ -29,6 +29,7 @@ import { Spinner } from 'platform/components/ui/spinner';
 import { getThumbnail } from 'platform/api/services/resource-thumbnail';
 
 import { NoResourceThumbnail } from './NoResourceThumbnail';
+import { IIIFRegionThumbnail, parseIIIFRegionRequest } from './IIIFRegionThumbnail';
 
 export interface Props {
   /** IRI of resource to fetch thumbnail for. */
@@ -112,12 +113,31 @@ export class ResourceThumbnail extends Component<Props, State> {
         return null;
       }
 
+      const title = this.props.title ? `${this.props.iri} ${this.props.title}` : this.props.iri;
+
+      // a resource shown by an image region: frame and outline the region, as the image
+      // annotations panel does, instead of showing the enlarged bare crop
+      const regionRequest = parseIIIFRegionRequest(imageSrc);
+      if (regionRequest) {
+        return createElement(IIIFRegionThumbnail, {
+          // a new resource with the same crop looks up its own region's shape
+          key: `${this.props.iri} ${imageSrc}`,
+          src: imageSrc,
+          request: regionRequest,
+          resourceIri: this.props.iri,
+          className,
+          style: this.props.style,
+          title,
+          onError: this.onError,
+        });
+      }
+
       return D.img({
         className,
         src: imageSrc,
         style: this.props.style,
         onError: this.onError,
-        title: this.props.title ? `${this.props.iri} ${this.props.title}` : this.props.iri,
+        title,
       });
     } else if (this.state.error !== undefined) {
       return createElement(ErrorNotification, { className, errorMessage: this.state.error });
